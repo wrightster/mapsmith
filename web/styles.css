@@ -165,9 +165,9 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
 #shape-canvas [data-shape-id] { cursor: pointer; }
 #shape-canvas .lot { cursor: pointer; }
 
-/* ── Reset-view button overlay ───────────────────────────── */
-.canvas-reset {
-  position: absolute; top: 12px; right: 12px;
+/* ── Canvas overlay buttons ──────────────────────────────── */
+.canvas-reset, .canvas-fit {
+  position: absolute; top: 12px;
   padding: 4px 10px;
   background: rgba(255,255,255,0.92);
   border: 1px solid var(--border);
@@ -176,7 +176,9 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
   cursor: pointer;
   box-shadow: 0 1px 4px rgba(0,0,0,0.08);
 }
-.canvas-reset:hover { background: var(--accent-bg); border-color: var(--accent); }
+.canvas-reset { right: 12px; }
+.canvas-fit { right: 102px; }
+.canvas-reset:hover, .canvas-fit:hover { background: var(--accent-bg); border-color: var(--accent); }
 
 /* ── Bulk-edit panel ─────────────────────────────────────── */
 .bulk-edit {

@@ -13,7 +13,9 @@ export default defineConfig({
   server: {
     port: 8771,
     proxy: {
-      "/api": "http://localhost:8770",
+      // Regex (leading `^`) so the proxy doesn't swallow `/api.ts` — the SPA's
+      // own module — under Vite's default prefix matching.
+      "^/api/": "http://localhost:8770",
     },
   },
 });

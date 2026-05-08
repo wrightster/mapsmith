@@ -9,6 +9,12 @@ import { store } from "./store";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+// Selection-glow targets, in viewport pixels — kept constant at any zoom by
+// rewriting feMorphology.radius and feGaussianBlur.stdDeviation to user units
+// whenever the viewBox changes.
+const GLOW_DILATE_PX = 3;
+const GLOW_BLUR_PX = 10;
+
 const ATTR_KEYS_FROM_GEOM = [
   "points", "d", "transform",
   "x", "y", "width", "height",
@@ -23,6 +29,7 @@ export class ShapeCanvas {
   svg!: SVGSVGElement;
   emptyEl!: HTMLDivElement;
   resetBtn!: HTMLButtonElement;
+  fitBtn!: HTMLButtonElement;
 
   // Pan/zoom: vb is the *current* viewBox, mutated by user input.
   // projectVbKey tracks the source viewBox so we re-fit when the project changes.
@@ -52,15 +59,23 @@ export class ShapeCanvas {
     this.resetBtn = document.createElement("button");
     this.resetBtn.className = "canvas-reset";
     this.resetBtn.textContent = "Reset view";
-    this.resetBtn.title = "Reset pan + zoom (also: double-click empty area)";
+    this.resetBtn.title = "Reset pan + zoom to saved viewBox (also: double-click empty area)";
     this.resetBtn.addEventListener("click", () => this.resetView());
     this.host.appendChild(this.resetBtn);
+
+    this.fitBtn = document.createElement("button");
+    this.fitBtn.className = "canvas-fit";
+    this.fitBtn.textContent = "Fit to shapes";
+    this.fitBtn.title = "Zoom and pan to encompass all shapes";
+    this.fitBtn.addEventListener("click", () => this.fitToShapes());
+    this.host.appendChild(this.fitBtn);
 
     this.svg.addEventListener("click", e => this.onClick(e));
     this.svg.addEventListener("dblclick", e => this.onDblClick(e));
     this.svg.addEventListener("mousedown", e => this.onMouseDown(e));
     window.addEventListener("mousemove", e => this.onMouseMove(e));
     window.addEventListener("mouseup", e => this.onMouseUp(e));
+    window.addEventListener("resize", () => this.updateGlowFilter());
     this.svg.addEventListener("wheel", e => this.onWheel(e), { passive: false });
 
     store.subscribe(() => this.paint());
@@ -74,12 +89,34 @@ export class ShapeCanvas {
     this.applyVB();
   }
 
+  fitToShapes() {
+    if (!store.project || !store.project.shapes.length) return;
+    const els = this.svg.querySelectorAll<SVGGraphicsElement>("[data-shape-id]");
+    if (!els.length) return;
+    let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+    for (const el of els) {
+      let bb: DOMRect;
+      try { bb = el.getBBox(); } catch { continue; }
+      if (bb.width === 0 && bb.height === 0 && bb.x === 0 && bb.y === 0) continue;
+      minx = Math.min(minx, bb.x);
+      miny = Math.min(miny, bb.y);
+      maxx = Math.max(maxx, bb.x + bb.width);
+      maxy = Math.max(maxy, bb.y + bb.height);
+    }
+    if (!isFinite(minx)) return;
+    const w = maxx - minx, h = maxy - miny;
+    const pad = Math.max(w, h, 1) * 0.03;
+    this.vb = { x: minx - pad, y: miny - pad, w: w + 2 * pad, h: h + 2 * pad };
+    this.applyVB();
+  }
+
   paint() {
     const project = store.project;
     if (!project || !project.shapes.length) {
       this.svg.style.display = "none";
       this.emptyEl.style.display = "flex";
       this.resetBtn.style.display = "none";
+      this.fitBtn.style.display = "none";
       this.emptyEl.textContent = !project
         ? "Open a project to see its shapes here."
         : "No shapes yet — upload an SVG in the panel on the left.";
@@ -88,6 +125,7 @@ export class ShapeCanvas {
     this.svg.style.display = "";
     this.emptyEl.style.display = "none";
     this.resetBtn.style.display = "";
+    this.fitBtn.style.display = "";
 
     const projVb = project.viewBox;
     const key = `${projVb.x},${projVb.y},${projVb.w},${projVb.h}`;
@@ -99,10 +137,13 @@ export class ShapeCanvas {
 
     while (this.svg.firstChild) this.svg.removeChild(this.svg.firstChild);
 
-    // Filter defs — bright orange selection glow (triple-stacked for prominence)
+    // Filter defs — bright orange selection glow (triple-stacked for prominence).
+    // Radius/stdDeviation are placeholders; updateGlowFilter() rewrites them to
+    // user units sized for GLOW_DILATE_PX / GLOW_BLUR_PX viewport pixels.
+    // Generous filter region so the rewritten blur isn't clipped at low zooms.
     const defs = document.createElementNS(SVG_NS, "defs");
     defs.innerHTML = `
-      <filter id="canvas-select-glow" x="-100%" y="-100%" width="300%" height="300%">
+      <filter id="canvas-select-glow" x="-300%" y="-300%" width="700%" height="700%">
         <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="dilated"/>
         <feGaussianBlur in="dilated" stdDeviation="10" result="blur"/>
         <feFlood flood-color="#ff6a00" flood-opacity="1" result="orange"/>
@@ -116,6 +157,7 @@ export class ShapeCanvas {
       </filter>
     `;
     this.svg.appendChild(defs);
+    this.updateGlowFilter();
 
     // Render order: emit inactive first (back), active in-between, selected on top.
     // Within each tier, lots last so they're visually dominant.
@@ -206,6 +248,17 @@ export class ShapeCanvas {
   private applyVB() {
     if (!this.vb) return;
     this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+    this.updateGlowFilter();
+  }
+
+  private updateGlowFilter() {
+    const morph = this.svg.querySelector("#canvas-select-glow feMorphology");
+    const blur = this.svg.querySelector("#canvas-select-glow feGaussianBlur");
+    if (!morph || !blur) return;
+    const s = this.pixelsToSvgScale();
+    if (!isFinite(s) || s <= 0) return;
+    morph.setAttribute("radius", String(GLOW_DILATE_PX * s));
+    blur.setAttribute("stdDeviation", String(GLOW_BLUR_PX * s));
   }
 
   /** SVG units per displayed pixel under preserveAspectRatio="xMidYMid meet". */
