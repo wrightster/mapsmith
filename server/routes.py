@@ -191,6 +191,28 @@ def slugify_name(h, registry: ProjectRegistry) -> None:
     h.send_json(200, {"slug": _slugify(body.get("name", ""))})
 
 
+def list_processes(h, registry: ProjectRegistry) -> None:
+    """GET /api/processes — returns status of build/dev/python."""
+    from server import processes as procs
+    h.send_json(200, {"processes": procs.list_status()})
+
+
+def act_process(h, registry: ProjectRegistry, name: str) -> None:
+    """POST /api/processes/{name} — body: {action: start|stop|restart}."""
+    from server import processes as procs
+    body = h.read_json()
+    action = (body.get("action") or "").strip()
+    try:
+        result = procs.act(name, action)
+    except ValueError as e:
+        h.send_json(400, {"error": str(e)})
+        return
+    except Exception as e:
+        h.send_json(500, {"error": str(e)})
+        return
+    h.send_json(200, result)
+
+
 def pick_folder(h, registry: ProjectRegistry) -> None:
     """Open the OS native folder picker, return the chosen path.
 

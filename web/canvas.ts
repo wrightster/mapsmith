@@ -11,9 +11,13 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 // Selection-glow targets, in viewport pixels — kept constant at any zoom by
 // rewriting feMorphology.radius and feGaussianBlur.stdDeviation to user units
-// whenever the viewBox changes.
-const GLOW_DILATE_PX = 3;
-const GLOW_BLUR_PX = 10;
+// whenever the viewBox changes. Settings panel can override --select-glow.
+function readGlowPx(): { dilate: number; blur: number; color: string } {
+  const cs = getComputedStyle(document.documentElement);
+  const blur = Number(cs.getPropertyValue("--select-glow").trim()) || 10;
+  const color = cs.getPropertyValue("--select-color").trim() || "#ff6a00";
+  return { dilate: 3, blur, color };
+}
 
 const ATTR_KEYS_FROM_GEOM = [
   "points", "d", "transform",
@@ -254,12 +258,18 @@ export class ShapeCanvas {
   private updateGlowFilter() {
     const morph = this.svg.querySelector("#canvas-select-glow feMorphology");
     const blur = this.svg.querySelector("#canvas-select-glow feGaussianBlur");
+    const flood = this.svg.querySelector("#canvas-select-glow feFlood");
     if (!morph || !blur) return;
     const s = this.pixelsToSvgScale();
     if (!isFinite(s) || s <= 0) return;
-    morph.setAttribute("radius", String(GLOW_DILATE_PX * s));
-    blur.setAttribute("stdDeviation", String(GLOW_BLUR_PX * s));
+    const g = readGlowPx();
+    morph.setAttribute("radius", String(g.dilate * s));
+    blur.setAttribute("stdDeviation", String(g.blur * s));
+    if (flood) flood.setAttribute("flood-color", g.color);
   }
+
+  /** Public hook so the settings modal can refresh selection glow on change. */
+  refreshGlow() { this.updateGlowFilter(); }
 
   /** SVG units per displayed pixel under preserveAspectRatio="xMidYMid meet". */
   private pixelsToSvgScale(): number {

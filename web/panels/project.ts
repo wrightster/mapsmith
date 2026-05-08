@@ -41,16 +41,13 @@ export function renderProjectPanel(host: HTMLElement) {
       <label>Name <span class="muted">(used as the H1 is set on the Theme panel)</span></label>
       <input id="proj-name" placeholder="Riverbend" autocomplete="off" />
       <div class="muted slug-preview" id="slug-preview"></div>
+      <button class="btn primary build-inline" id="btn-build" disabled>Build</button>
     </div>
 
     <div class="divider"></div>
 
     <h3>Current project</h3>
     <div id="proj-info" class="muted">no project loaded</div>
-
-    <div class="panel-footer">
-      <button class="btn primary" id="btn-build" disabled>Build</button>
-    </div>
   `;
 
   const dirBtn = host.querySelector("#proj-dir") as HTMLButtonElement;

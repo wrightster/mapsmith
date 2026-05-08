@@ -5,9 +5,12 @@ import { renderShapeTable } from "./panels/shape-table";
 import { renderLotTable } from "./panels/lot-table";
 import { renderThemePanel } from "./panels/theme";
 import { renderPublishPanel } from "./panels/publish";
+import { initSettings, openSettingsModal, onSettingsChange } from "./panels/settings-modal";
 import { ShapeCanvas } from "./canvas";
 import { store } from "./store";
 import "./preview";  // self-subscribes to store + opens SSE on pid change
+
+initSettings();
 
 const panels: Record<string, (host: HTMLElement) => void> = {
   project: renderProjectPanel,
@@ -24,7 +27,14 @@ for (const [name, mount] of Object.entries(panels)) {
 
 // Mount the visual canvas (it self-paints from store changes)
 const canvasHost = document.getElementById("canvas-host") as HTMLDivElement;
-new ShapeCanvas(canvasHost);
+const shapeCanvas = new ShapeCanvas(canvasHost);
+
+// When selection style changes from the settings modal, repaint the glow filter.
+onSettingsChange(() => shapeCanvas.refreshGlow());
+
+// Gear button → open settings modal
+const settingsBtn = document.getElementById("btn-settings");
+if (settingsBtn) settingsBtn.addEventListener("click", openSettingsModal);
 
 // ── Tabs ──
 const tabBtns = document.querySelectorAll<HTMLButtonElement>("nav button[data-tab]");

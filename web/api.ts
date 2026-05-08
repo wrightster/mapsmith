@@ -190,4 +190,12 @@ export const api = {
 
   revealInFinder: (path: string) =>
     request<{ opened: string }>("POST", "/api/reveal-in-finder", { path }),
+
+  listProcesses: () =>
+    request<{ processes: { name: string; running: boolean; pid: number | null; exit_code: number | null }[] }>(
+      "GET", "/api/processes"
+    ),
+
+  actProcess: (name: string, action: "start" | "stop" | "restart") =>
+    request<Record<string, any>>("POST", `/api/processes/${name}`, { action }),
 };

@@ -7,16 +7,35 @@
   --accent-bg: #ccd9b8;
   --warn: #c97a30;
   --error: #c44a3a;
+  --nav-bg: var(--accent);
+  --select-color: #ff6a00;
+  --select-width: 2;
+  --select-glow: 10;
+  --canvas-bg: #faf7f1;
+  --left-pane-bg: #ffffff;
+  --right-pane-bg: #ddd6c8;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   font-size: 13px;
   color: var(--fg);
+}
+
+body[data-theme="dark"] {
+  --fg: #e8e6e1;
+  --bg: #1c1c1e;
+  --muted: #9a958b;
+  --border: #3a3835;
+  --accent: #5a7048;
+  --accent-bg: #2c3a22;
+  --canvas-bg: #232120;
+  --left-pane-bg: #242322;
+  --right-pane-bg: #2a2826;
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 
 header {
-  background: var(--accent);
+  background: var(--nav-bg);
   color: white;
   padding: 8px 16px;
   display: flex;
@@ -36,6 +55,80 @@ nav button.active { background: rgba(255,255,255,0.18); color: white; }
 
 #status { margin-left: auto; font-size: 11px; opacity: 0.8; }
 
+.gear-btn {
+  background: transparent; border: 0; color: rgba(255,255,255,0.75);
+  padding: 4px; cursor: pointer; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.gear-btn:hover { background: rgba(255,255,255,0.12); color: white; }
+.gear-btn:focus-visible { outline: 2px solid rgba(255,255,255,0.5); outline-offset: 1px; }
+
+/* ── Settings modal ──────────────────────────────────────── */
+.settings-modal {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0;
+  background: var(--left-pane-bg);
+  color: var(--fg);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  width: 480px; max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 80px);
+}
+.settings-modal::backdrop { background: rgba(0,0,0,0.35); }
+.settings-modal .modal-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+}
+.settings-modal .modal-header h2 {
+  margin: 0; font-size: 14px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 1px;
+}
+.settings-modal .modal-close {
+  background: transparent; border: 0; cursor: pointer; color: var(--muted);
+  font-size: 18px; line-height: 1; padding: 4px 8px; border-radius: 4px;
+}
+.settings-modal .modal-close:hover { background: var(--accent-bg); color: var(--fg); }
+.settings-modal .modal-body {
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 16px;
+  overflow-y: auto; max-height: calc(100vh - 160px);
+}
+.settings-section h3 {
+  margin: 0 0 8px; font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted);
+}
+.settings-row {
+  display: grid; grid-template-columns: 140px 1fr auto; gap: 10px;
+  align-items: center; margin-bottom: 6px;
+}
+.settings-row > label { font-size: 12px; }
+.settings-row input[type=range] { width: 100%; }
+.settings-row .val { font-family: 'SF Mono', Menlo, monospace; font-size: 11px; color: var(--muted); min-width: 32px; text-align: right; }
+.settings-row input[type=color] { width: 44px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: white; }
+
+.proc-row {
+  display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 8px;
+  align-items: center; padding: 6px 0; border-bottom: 1px dashed var(--border);
+}
+.proc-row:last-child { border-bottom: 0; }
+.proc-row .proc-name { font-weight: 500; }
+.proc-row .proc-status { font-family: 'SF Mono', Menlo, monospace; font-size: 11px; color: var(--muted); }
+.proc-row .proc-status.running { color: #2e7d32; }
+body[data-theme="dark"] .proc-row .proc-status.running { color: #8cc97a; }
+.proc-row button { padding: 3px 8px; font-size: 11px; }
+.theme-toggle { display: inline-flex; gap: 4px; }
+.theme-toggle button {
+  padding: 4px 10px; border: 1px solid var(--border); background: white;
+  cursor: pointer; border-radius: 4px; font: inherit;
+}
+.theme-toggle button.active { background: var(--accent); color: white; border-color: var(--accent); }
+body[data-theme="dark"] .theme-toggle button { background: var(--left-pane-bg); color: var(--fg); }
+body[data-theme="dark"] .theme-toggle button.active { background: var(--accent); color: white; }
+.settings-row .reset-btn {
+  background: transparent; border: 0; color: var(--muted);
+  cursor: pointer; font-size: 11px; padding: 2px 6px; border-radius: 3px;
+}
+.settings-row .reset-btn:hover { background: var(--accent-bg); color: var(--fg); }
+
 main {
   display: grid;
   grid-template-columns: 460px 1fr;
@@ -44,7 +137,7 @@ main {
 }
 
 #left-pane {
-  background: white;
+  background: var(--left-pane-bg);
   border-right: 1px solid var(--border);
   overflow-y: auto;
   padding: 14px;
@@ -53,7 +146,7 @@ main {
 }
 
 #right-pane {
-  background: #ddd6c8;
+  background: var(--right-pane-bg);
   display: flex;
 }
 
@@ -71,7 +164,8 @@ main {
 }
 .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .field input, .field select, .field textarea {
-  font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: white;
+  font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--left-pane-bg); color: var(--fg);
 }
 
 button.btn {
@@ -111,7 +205,7 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
 #right-pane { position: relative; }
 #canvas-host {
   position: absolute; inset: 0;
-  background: #faf7f1;
+  background: var(--canvas-bg);
   display: flex; align-items: stretch; justify-content: center;
   overflow: hidden;
 }
@@ -139,17 +233,14 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
 }
 #shape-canvas .canvas-inactive:hover { opacity: 0.9; stroke: var(--accent); }
 
-/* ── Selected: bright orange glow + sharp orange outline ──── */
+/* ── Selected: configurable glow + outline (via --select-* vars) ── */
 #shape-canvas .canvas-selected {
   filter: url(#canvas-select-glow);
-  stroke: #ff6a00 !important;
-  stroke-width: 2 !important;
+  stroke: var(--select-color) !important;
+  stroke-width: var(--select-width) !important;
   vector-effect: non-scaling-stroke;
   paint-order: stroke fill;
 }
-/* For shapes that are already strokes (roads, easements, streams),
-   the stroke override above shrinks them. Use a thicker stroke that
-   still reads as an outline at any width. */
 #shape-canvas .canvas-selected.road-fill,
 #shape-canvas .canvas-selected.road-edge,
 #shape-canvas .canvas-selected.stream-tob,
@@ -157,8 +248,8 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
 #shape-canvas .canvas-selected.easement,
 #shape-canvas .canvas-selected.lot-boundary,
 #shape-canvas .canvas-selected.plat-line {
-  stroke: #ff6a00 !important;
-  stroke-width: 4 !important;
+  stroke: var(--select-color) !important;
+  stroke-width: calc(var(--select-width) * 2) !important;
 }
 
 /* Active shapes inherit runtime classes (.lot, .road-fill, etc.) injected via #runtime-css */
@@ -272,6 +363,7 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
   border-top: 1px solid var(--border);
   display: flex; justify-content: flex-end;
 }
+.field .build-inline { align-self: flex-start; margin-top: 6px; }
 button.btn:disabled {
   opacity: 0.5; cursor: not-allowed; background: white;
 }
