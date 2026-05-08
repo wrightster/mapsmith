@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapsmith</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Runtime CSS (.lot, .road-fill, etc.) gets fetched and injected here when a project loads. -->
+  <style id="runtime-css"></style>
+</head>
+<body>
+  <header>
+    <h1>Mapsmith</h1>
+    <nav id="tabs">
+      <button data-tab="project" class="active">Project</button>
+      <button data-tab="shapes">Shapes</button>
+      <button data-tab="lots">Lots</button>
+      <button data-tab="theme">Theme</button>
+      <button data-tab="publish">Publish</button>
+    </nav>
+    <div id="status">no project open</div>
+  </header>
+
+  <main>
+    <section id="left-pane">
+      <div class="panel" data-panel="project"></div>
+      <div class="panel" data-panel="shapes" hidden></div>
+      <div class="panel" data-panel="lots" hidden></div>
+      <div class="panel" data-panel="theme" hidden></div>
+      <div class="panel" data-panel="publish" hidden></div>
+    </section>
+    <section id="right-pane">
+      <div id="canvas-host" hidden></div>
+      <iframe id="preview" title="Preview" sandbox="allow-scripts allow-same-origin"></iframe>
+    </section>
+  </main>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

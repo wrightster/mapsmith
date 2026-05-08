@@ -1,0 +1,4711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Preserve West — Phase One</title>
+<style id="map-styles"></style>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Radley:ital@0;1&family=Jost:wght@300;400;500;600&display=swap');
+
+  :root {
+    --jwrg-primary: #3a4a2e;
+    --jwrg-error: #dc2626;
+    --jwrg-radius: 6px;
+    --jwrg-font: 'Jost', sans-serif;
+    --jwrg-display: 'Radley', serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #f5f1eb;
+    font-family: 'Jost', sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    background: #2c3e28;
+    color: #fff;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.2);
+  }
+  header h2 {
+    font-family: 'Jost', sans-serif;
+    font-weight: 300;
+    font-size: 11px;
+    letter-spacing: 4px;
+    color: #a8c490;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+  header h1 {
+    font-family: 'Radley', serif;
+    font-weight: 700;
+    font-size: 24px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  header .meta {
+    font-size: 12px;
+    opacity: 0.7;
+    letter-spacing: 1px;
+  }
+
+  .map-toolbar,
+  #builder-legend,
+  .zoom-controls,
+  #plat-controls,
+  #topo-controls {
+    opacity: 0.75;
+    transition: opacity 0.2s;
+  }
+  .map-toolbar:hover,
+  #builder-legend:hover,
+  .zoom-controls:hover,
+  #plat-controls:hover,
+  #topo-controls:hover {
+    opacity: 1;
+  }
+
+  .map-toolbar {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 8px;
+    padding: 5px 8px;
+    gap: 4px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+    z-index: 10;
+    white-space: nowrap;
+  }
+  .toolbar-title {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #3a4a2e;
+    padding-right: 4px;
+    border-right: 1px solid #ddd;
+    margin-right: 2px;
+  }
+  .map-toolbar-sep {
+    width: 1px;
+    height: 20px;
+    background: #ddd;
+    margin: 0 2px;
+  }
+  .btn {
+    padding: 3px 12px;
+    border-radius: 6px;
+    border: 1.5px solid #c5bfb2;
+    background: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: 'Jost', sans-serif;
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+    color: #555;
+  }
+  .btn:hover { border-color: #3a4a2e; color: #3a4a2e; }
+  .btn.active { background: #3a4a2e; color: #fff; border-color: #3a4a2e; }
+  .legend {
+    display: flex;
+    gap: 14px;
+    margin-left: auto;
+    align-items: center;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: #888;
+    letter-spacing: 0.5px;
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1px solid rgba(0,0,0,0.15);
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .main { display: flex; flex: 1; overflow: hidden; height: 100vh; }
+
+  .map-wrap {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    background: #eae6dc;
+  }
+  svg#map-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  svg#map-svg:active { cursor: grabbing; }
+
+
+  .info-panel {
+    width: 260px;
+    background: #fff;
+    border-left: 1px solid #e0ddd6;
+    padding: 20px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .panel-title {
+    font-family: 'Radley', serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: #3a4a2e;
+    margin-bottom: 14px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .placeholder { color: #aaa; font-size: 13px; line-height: 1.6; }
+  .lot-info { display: none; }
+  .lot-info.show { display: block; }
+  .info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid #f0ede8;
+    font-size: 13px;
+  }
+  .info-key { color: #999; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .info-value { font-weight: 600; color: #3a4a2e; }
+  .status-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    margin: 12px 0;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .badge-available { background: #d4edda; color: #1a6030; border: 1px solid #8a9e72; }
+  .badge-sold { background: #f0d0d0; color: #7a1010; border: 1px solid #c08080; }
+  .badge-reserved { background: #fff3cd; color: #7a5c00; border: 1px solid #d4b84a; }
+  .status-btns { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
+  .status-btn {
+    padding: 6px 14px;
+    font-size: 11px;
+    cursor: pointer;
+    border-radius: 16px;
+    font-weight: 600;
+    font-family: 'Jost', sans-serif;
+    letter-spacing: 0.5px;
+    transition: all 0.12s;
+  }
+  .status-btn-available { background: #d4edda; border: 1.5px solid #8a9e72; color: #1a6030; }
+  .status-btn-available:hover { background: #b0d8b0; }
+  .status-btn-sold { background: #f0d0d0; border: 1.5px solid #c08080; color: #7a1010; }
+  .status-btn-sold:hover { background: #e0a0a0; }
+  .status-btn-reserved { background: #fff3cd; border: 1.5px solid #d4b84a; color: #7a5c00; }
+  .status-btn-reserved:hover { background: #f0e090; }
+
+  .stats-bar {
+    background: #fff;
+    border-top: 1px solid #e0ddd6;
+    padding: 8px 24px;
+    display: flex;
+    gap: 28px;
+    font-size: 12px;
+    color: #888;
+    flex-shrink: 0;
+    letter-spacing: 0.5px;
+  }
+  .stat-num { font-weight: 700; color: #3a4a2e; }
+
+  .zoom-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    z-index: 10;
+  }
+  .zoom-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .zoom-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    border: 1px solid #c5bfb2;
+    background: #fff;
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+    color: #555;
+    flex-shrink: 0;
+  }
+  .zoom-btn { transition: background 0.12s, border-color 0.12s, transform 0.1s; }
+  .zoom-btn:hover { background: #f0f4e8; border-color: #3a4a2e; color: #3a4a2e; }
+  .zoom-btn:active { transform: scale(0.85); }
+  .zoom-lbl {
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* ── Edit mode UI buttons (HTML context only) ───────────────────── */
+  #pick-elem-btn.active { background: #5a3a8e; border-color: #5a3a8e; color: #fff; }
+  #btn-poly-label.active { background: #5a3a8e; border-color: #5a3a8e; color: #fff; }
+  #edit-btn.active { background: #3a4a2e; border-color: #3a4a2e; color: #fff; }
+
+  /* Polygon label panel */
+  #poly-label-panel {
+    display: none;
+    position: fixed;
+    width: 260px;
+    background: rgba(255,255,255,0.97);
+    border-radius: 8px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.2);
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    z-index: 30;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #poly-label-panel.open { display: flex; }
+
+  /* Highlight any shape in label mode */
+  #map-svg.poly-label-mode *:not(svg):not(g):not(text):not(tspan):not(defs):not(filter):not(feBlend):not(feComposite):not(feGaussianBlur):not(feTurbulence):not(feColorMatrix):not(feOffset):not(feMerge):not(feMergeNode):hover {
+    cursor: crosshair !important;
+    opacity: 0.75;
+    outline: 2px solid #5a3a8e;
+    outline-offset: -1px;
+  }
+
+  #btn-undo:disabled { opacity: 0.4; cursor: default; }
+
+  #edit-tools {
+    display: none;
+    position: absolute;
+    top: 80px;
+    right: 16px;
+    background: rgba(255,255,255,0.97);
+    border-radius: 8px;
+    padding: 11px 13px;
+    box-shadow: 0 2px 14px rgba(0,0,0,0.15);
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    width: 168px;
+    z-index: 20;
+  }
+  #edit-tools.open { display: block; }
+  .edit-tools-title {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #3a4a2e;
+    margin-bottom: 7px;
+  }
+  .edit-hint {
+    color: #888;
+    line-height: 1.5;
+    margin-bottom: 9px;
+    font-size: 10.5px;
+  }
+  .edit-hint b { color: #555; font-weight: 600; }
+  .edit-tool-btn {
+    width: 100%;
+    margin-top: 5px;
+    padding: 5px;
+    font-size: 11px;
+    cursor: pointer;
+    border-radius: 4px;
+    font-family: 'Jost', sans-serif;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+    border: 1px solid #c5bfb2;
+    background: #f5f1eb;
+    color: #444;
+  }
+  .edit-tool-btn:hover { background: #ede8e0; }
+  .edit-tool-btn.primary { background: #3a4a2e; color: #fff; border-color: #3a4a2e; }
+  .edit-tool-btn.primary:hover { background: #2c3e28; }
+
+  /* CSS editor floating panel */
+  #css-editor-panel {
+    display: none;
+    position: fixed;
+    top: 16px;
+    right: 204px;
+    width: 340px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    background: rgba(255,255,255,0.97);
+    border-radius: 8px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.18);
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    z-index: 25;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #css-editor-panel.open { display: flex; }
+  #css-editor-panel .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #css-editor-panel .panel-close-btn {
+    background: none; border: none; cursor: pointer;
+    font-size: 18px; color: #999; padding: 0; line-height: 1;
+  }
+  #css-editor-panel .panel-close-btn:hover { color: #333; }
+  /* ── Syntax-highlighted code editor (overlay technique) ─────────── */
+  .code-editor-wrap {
+    position: relative;
+    border: 1px solid #c5bfb2;
+    border-radius: 4px;
+    background: #faf9f6;
+  }
+  .code-editor-wrap:focus-within { border-color: #3a4a2e; background: #fff; }
+  .code-highlight {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    overflow: hidden;
+    pointer-events: none;
+    box-sizing: border-box;
+    color: #333;
+    border-radius: 4px;
+    z-index: 0;
+  }
+  #css-editor-highlight    { padding: 7px; }
+  #elem-style-highlight    { padding: 5px 6px; }
+  #css-editor-ta {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    padding: 7px;
+    resize: none;
+    overflow: hidden;
+    color: transparent;
+    caret-color: #333;
+    background: transparent;
+    border: none;
+    outline: none;
+    line-height: 1.5;
+    min-height: 260px;
+    width: 100%;
+    box-sizing: border-box;
+    position: relative;
+    z-index: 1;
+  }
+  #css-editor-ta::placeholder,
+  .elem-field-ta::placeholder { color: #aaa; }
+  #css-editor-panel .panel-actions { display: flex; gap: 5px; }
+  #css-editor-panel .panel-actions .edit-tool-btn { flex: 1; margin-top: 0; }
+
+  /* Element style popover */
+  #elem-style-popover {
+    display: none;
+    position: fixed;
+    background: rgba(255,255,255,0.97);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.22);
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    z-index: 30;
+    width: 290px;
+    gap: 7px;
+    flex-direction: column;
+  }
+  #elem-style-popover.open { display: flex; }
+  #elem-style-popover .popover-header {
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #elem-style-popover .popover-tag {
+    font-size: 10px; font-weight: 600; letter-spacing: 1px;
+    text-transform: uppercase; color: #3a4a2e;
+  }
+  #elem-style-popover .popover-close {
+    background: none; border: none; cursor: pointer;
+    font-size: 18px; color: #999; padding: 0; line-height: 1;
+  }
+  #elem-style-popover .popover-close:hover { color: #333; }
+  .elem-field-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .elem-field-row--top { align-items: flex-start; }
+  .elem-field-lbl {
+    font-size: 10px; font-weight: 600; color: #888; font-family: monospace;
+    width: 30px; flex-shrink: 0; text-align: right;
+  }
+  .elem-field-input {
+    flex: 1;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    border: 1px solid #c5bfb2;
+    border-radius: 4px;
+    padding: 4px 6px;
+    color: #333;
+    background: #faf9f6;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  .elem-field-input:focus { outline: none; border-color: #3a4a2e; background: #fff; }
+  .elem-field-ta {
+    flex: 1;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    padding: 5px 6px;
+    resize: none;
+    overflow: hidden;
+    min-height: 56px;
+    color: transparent;
+    caret-color: #333;
+    line-height: 1.5;
+    background: transparent;
+    border: none;
+    outline: none;
+    box-sizing: border-box;
+    min-width: 0;
+    position: relative;
+    z-index: 1;
+    width: 100%;
+  }
+  #elem-style-popover .panel-actions { display: flex; gap: 5px; }
+  #elem-style-popover .panel-actions .edit-tool-btn { flex: 1; margin-top: 0; }
+
+  /* ── Per-class CSS editors in style popover ─────────────────────── */
+  #elem-cls-editors { display: flex; flex-direction: column; gap: 5px; }
+  .cls-editor-section { display: flex; flex-direction: column; gap: 2px; }
+  .cls-editor-header {
+    font-size: 10px; font-weight: 600; color: #5a3e8a; font-family: monospace;
+    padding-left: 2px; letter-spacing: 0;
+  }
+  .cls-editor-section .code-editor-wrap { min-width: 0; }
+
+  /* ── Draggable panel headers ────────────────────────────────────── */
+  #css-editor-panel .panel-header,
+  #elem-style-popover .popover-header {
+    cursor: grab;
+    user-select: none;
+  }
+  #css-editor-panel .panel-header:active,
+  #elem-style-popover .popover-header:active { cursor: grabbing; }
+
+  /* ── CSS syntax token colors ─────────────────────────────────────
+     Rules here must NOT change font-size, font-weight, font-style, padding,
+     or letter-spacing — any metric change mis-aligns the highlight overlay
+     with the transparent textarea above it, breaking cursor detection.    */
+  .css-tok-selector { color: #5a3e8a; }
+  .css-tok-prop     { color: #0066aa; }
+  .css-tok-punct    { color: #777; }
+  .css-tok-comment  { color: #999; }
+  /* Color chip: background + border-radius only — zero layout impact */
+  .css-color-chip {
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.18);
+  }
+  /* In the read-only computed-style display (plain <div>, no overlay),
+     decorative weight/style changes are fine. */
+  .elem-computed-display .css-tok-selector { font-weight: 600; }
+  .elem-computed-display .css-tok-comment  { font-style: italic; }
+  .elem-computed-display .css-color-chip   { padding: 1px 5px; font-size: 10px; font-weight: 600; }
+
+  /* ── Element computed style display ────────────────────────────── */
+  .elem-computed-display {
+    flex: 1;
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    line-height: 1.5;
+    color: #666;
+    background: #f4f2ee;
+    border: 1px solid #d8d2c8;
+    border-radius: 4px;
+    padding: 4px 6px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    min-width: 0;
+    max-height: 80px;
+    overflow-y: auto;
+  }
+  .elem-computed-display:empty { display: none; }
+
+  /* ── Color picker ──────────────────────────────────────────────── */
+  #color-picker-popup {
+    display: none;
+    position: fixed;
+    z-index: 50;
+    background: rgba(255,255,255,0.98);
+    border-radius: 8px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.28);
+    padding: 10px;
+    flex-direction: column;
+    gap: 7px;
+    width: 216px;
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+  }
+  #color-picker-popup.open { display: flex; }
+  #cp-gradient { display: block; border-radius: 4px; cursor: crosshair; width: 196px; height: 148px; }
+  #cp-hue, #cp-alpha { display: block; border-radius: 3px; cursor: pointer; width: 196px; height: 14px; }
+  .cp-row { display: flex; align-items: center; gap: 7px; }
+  .cp-swatch-wrap {
+    width: 26px; height: 26px; border-radius: 4px; flex-shrink: 0;
+    border: 1px solid #c5bfb2; position: relative; overflow: hidden;
+    background-image: linear-gradient(45deg,#ccc 25%,#fff 25%,#fff 50%,#ccc 50%,#ccc 75%,#fff 75%);
+    background-size: 8px 8px;
+  }
+  #cp-swatch { position: absolute; inset: 0; }
+  #cp-hex-input {
+    flex: 1; font-family: 'Courier New', monospace; font-size: 12px;
+    border: 1px solid #c5bfb2; border-radius: 4px; padding: 4px 6px; color: #333;
+    min-width: 0;
+  }
+  #cp-hex-input:focus { outline: none; border-color: #3a4a2e; }
+  #cp-alpha-val {
+    width: 36px; font-family: monospace; font-size: 11px; text-align: center;
+    border: 1px solid #c5bfb2; border-radius: 4px; padding: 3px 4px; color: #333;
+  }
+  #cp-alpha-val:focus { outline: none; border-color: #3a4a2e; }
+  #cp-strip-label { font-size: 9px; color: #999; letter-spacing: 0.5px; }
+  .cp-actions { display: flex; gap: 5px; }
+  .cp-actions .edit-tool-btn { flex: 1; margin-top: 0; }
+  /* Highlight color swatches in textareas (visual hint) */
+  .cp-has-color { cursor: pointer; }
+
+  .export-note { font-size: 11px; color: #bbb; margin-top: 20px; line-height: 1.5; }
+
+  /* ── Elements panel ─────────────────────────────────────────────── */
+  #elem-panel {
+    display: none;
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    width: 280px;
+    height: 420px;
+    min-width: 180px;
+    min-height: 160px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
+    overflow: hidden;
+    background: rgba(255,255,255,0.97);
+    border-radius: 8px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.18);
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    z-index: 25;
+    flex-direction: column;
+  }
+  .ep-resize-e, .ep-resize-s, .ep-resize-se {
+    position: absolute;
+    z-index: 1;
+  }
+  .ep-resize-e {
+    top: 8px; right: 0; bottom: 8px; width: 5px;
+    cursor: ew-resize;
+  }
+  .ep-resize-s {
+    bottom: 0; left: 8px; right: 8px; height: 5px;
+    cursor: ns-resize;
+  }
+  .ep-resize-se {
+    right: 0; bottom: 0; width: 12px; height: 12px;
+    cursor: se-resize;
+  }
+  .ep-resize-se::after {
+    content: '';
+    position: absolute;
+    right: 3px; bottom: 3px;
+    width: 6px; height: 6px;
+    border-right: 2px solid #bbb;
+    border-bottom: 2px solid #bbb;
+    border-radius: 1px;
+  }
+  #elem-panel.open { display: flex; }
+  #elem-panel .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid #e8e4dc;
+    cursor: grab;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  #elem-panel .panel-header:active { cursor: grabbing; }
+  #elem-panel .panel-close-btn {
+    background: none; border: none; cursor: pointer;
+    font-size: 18px; color: #999; padding: 0; line-height: 1;
+  }
+  #elem-panel .panel-close-btn:hover { color: #333; }
+  #elem-panel-list {
+    overflow-y: auto;
+    flex: 1;
+    padding: 3px 0;
+  }
+  .ep-row {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    padding: 2px 4px 2px 0;
+    cursor: default;
+    border-radius: 3px;
+    min-height: 22px;
+  }
+  .ep-row:hover { background: #f0f4e8; }
+  .ep-row.ep-selected { background: #e0edcc; }
+  .ep-row.ep-hidden-row { opacity: 0.45; }
+  .ep-toggle {
+    width: 14px;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 8px;
+    color: #888;
+    border-radius: 2px;
+    user-select: none;
+    border: none;
+    background: none;
+    padding: 0;
+  }
+  .ep-toggle:hover { background: #ddd; }
+  .ep-cb {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    accent-color: #5a3a8e;
+    cursor: pointer;
+    margin: 0 1px;
+  }
+  .ep-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: #333;
+    cursor: pointer;
+    padding: 1px 3px;
+    border-radius: 2px;
+  }
+  .ep-label:hover { color: #1a3010; }
+  .ep-tag { color: #999; font-size: 10px; }
+  .ep-eid { color: #5a3e8a; font-weight: 600; }
+  .ep-cls { color: #0066aa; }
+  .ep-vis {
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    border-radius: 3px;
+    font-size: 12px;
+    color: #bbb;
+    border: none;
+    background: none;
+    padding: 0;
+    line-height: 1;
+  }
+  .ep-vis:hover { background: #e8e4dc; color: #333; }
+  .ep-actions {
+    display: flex;
+    gap: 0;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.1s;
+  }
+  .ep-row:hover .ep-actions { opacity: 1; }
+  .ep-act-btn {
+    width: 18px;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 3px;
+    font-size: 11px;
+    color: #999;
+    border: none;
+    background: none;
+    padding: 0;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+  .ep-act-btn:hover { background: #e8e4dc; color: #333; }
+  .ep-act-btn.ep-del:hover { background: #f0d0d0; color: #9a1010; }
+  #elem-panel-toolbar {
+    display: flex;
+    gap: 4px;
+    padding: 6px 10px;
+    border-top: 1px solid #e8e4dc;
+    flex-shrink: 0;
+  }
+  #elem-panel-toolbar .edit-tool-btn {
+    flex: 1;
+    margin-top: 0;
+    font-size: 10px;
+    padding: 4px 4px;
+  }
+
+  /* Topo overlay */
+  #topo-controls {
+    display: none;
+    position: absolute;
+    bottom: 70px;
+    left: 16px;
+    background: rgba(255,255,255,0.96);
+    border: 1px solid #c5bfb2;
+    border-radius: 8px;
+    padding: 10px 14px;
+    z-index: 20;
+    min-width: 210px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    font-size: 13px;
+    color: #333;
+  }
+  #topo-controls .ctrl-title { font-weight: 600; margin-bottom: 8px; font-size: 12px; color: #3a4a2e; text-transform: uppercase; letter-spacing: 0.5px; }
+  #topo-controls label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 8px; }
+  #topo-controls span.lbl { min-width: 60px; }
+  #topo-controls input[type=range] { flex: 1; }
+  #topo-controls .val { min-width: 36px; text-align: right; color: #555; }
+  .btn-topo-overlay.active { background: #3a4a2e; color: #fff; border-color: #2a3a1e; }
+
+  /* Plat overlay */
+  #plat-controls {
+    display: none;
+    position: absolute;
+    bottom: 70px;
+    left: 16px;
+    background: rgba(255,255,255,0.96);
+    border: 1px solid #c5bfb2;
+    border-radius: 8px;
+    padding: 10px 14px;
+    z-index: 20;
+    min-width: 210px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    font-size: 13px;
+    color: #333;
+  }
+  #plat-controls .ctrl-title { font-weight: 600; margin-bottom: 8px; font-size: 12px; color: #3a4a2e; text-transform: uppercase; letter-spacing: 0.5px; }
+  #plat-controls label { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 8px; }
+  #plat-controls span.lbl { min-width: 60px; }
+  #plat-controls input[type=range] { flex: 1; }
+  #plat-controls .val { min-width: 36px; text-align: right; color: #555; }
+  .btn-overlay.active { background: #3a4a2e; color: #fff; border-color: #2a3a1e; }
+  .tree-layer { pointer-events: none; }
+  .tree-layer use { fill: #4a6b35; filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.45)); }
+  #tree-edge-pick-layer { pointer-events: none; }
+  #tree-edge-pick-layer line { pointer-events: visibleStroke; cursor: pointer; }
+
+
+  #builder-legend {
+    display: none;
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.14);
+    padding: 10px 14px;
+    z-index: 10;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: #555;
+    letter-spacing: 0.3px;
+    min-width: 140px;
+  }
+  .legend-title {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #3a4a2e;
+    margin-bottom: 2px;
+  }
+  .legend-overlay-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .legend-overlay-item:hover { color: #3a4a2e; }
+  .legend-overlay-item input[type=checkbox] { cursor: pointer; accent-color: #3a4a2e; }
+  #builder-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+    max-height: 0;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+  #builder-list.open {
+    max-height: 300px;
+    margin-top: 0;
+    padding-top: 0;
+  }
+  #status-list {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #status-list.open {
+    display: flex;
+    padding-top: 6px;
+    margin-top: 3px;
+  }
+  #builder-list.open + #status-list.open {
+    border-top: 1px solid #e0ddd6;
+  }
+  .status-swatch { display:inline-block; width:12px; height:12px; border-radius:2px; border:1px solid #aaa; vertical-align:middle; flex-shrink:0; }
+  .available-swatch { background: #cce8c2; border-color: #8a9e72; }
+  .sold-swatch      { background: #e8c2c2; border-color: #c08080; }
+  .reserved-swatch  { background: #f5e8b0; border-color: #d4b84a; }
+  #builder-legend .legend-item {
+    display: flex;
+    gap: 8px;
+    cursor: pointer;
+    align-items: center;
+    user-select: none;
+  }
+  #builder-legend .legend-item:hover { color: #3a4a2e; }
+  #builder-legend .legend-item input[type=checkbox] { cursor: pointer; accent-color: #3a4a2e; }
+
+  .builder-block {
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: #f8f6f2;
+    border-radius: 6px;
+    border: 1px solid #e0ddd6;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+  .builder-block .b-name { font-weight: 600; color: #3a4a2e; font-size: 20px; margin-bottom: 2px; }
+  .builder-block .b-contact { color: #666; font-size: 11px; }
+  .builder-block .b-contact a { color: #3a4a2e; text-decoration: none; }
+  .builder-block .b-contact a:hover { text-decoration: underline; }
+
+  /* JWRG Form theming */
+  .info-panel .form-section {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid #e0ddd6;
+  }
+  .info-panel .form-section-title {
+    font-family: 'Radley', serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #3a4a2e;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .info-panel .jwrg-form { font-size: 13px; }
+  .info-panel .jwrg-field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #999; }
+  .info-panel .jwrg-field input,
+  .info-panel .jwrg-field textarea,
+  .info-panel .jwrg-field select {
+    font-size: 13px;
+    font-family: 'Jost', sans-serif;
+  }
+  .info-panel .jwrg-submit {
+    font-family: 'Jost', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+/* JWRG Watermark */
+  .jwrg-watermark {
+    position: absolute;
+    bottom: 24px;
+    right: 20px;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0.18;
+    width: 128px;
+  }
+  .jwrg-watermark img { width: 100%; height: auto; filter: url(#logo-color-tint); }
+
+  /* Close button for bottom sheet */
+  .panel-close {
+    display: none;
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #999;
+    cursor: pointer;
+    padding: 4px 8px;
+    line-height: 1;
+  }
+  .panel-close:hover { color: #3a4a2e; }
+
+  /* ── Mobile ────────────────────────────────────── */
+  @media (max-width: 768px) {
+    body { overflow: hidden; }
+
+    header { padding: 10px 16px; }
+    header h1 { font-size: 20px; }
+    header h2 { font-size: 10px; letter-spacing: 3px; }
+    header .meta { font-size: 11px; }
+
+    .map-toolbar {
+      top: 8px;
+      gap: 4px;
+      padding: 5px 8px;
+      max-width: calc(100vw - 16px);
+      flex-wrap: wrap;
+      justify-content: center;
+      border-radius: 16px;
+    }
+    .btn {
+      padding: 6px 10px;
+      font-size: 11px;
+    }
+    #builder-legend {
+      top: 8px;
+      left: 8px;
+      font-size: 11px;
+      padding: 8px 10px;
+    }
+    #builder-legend .legend-item { font-size: 11px; }
+
+    .main { flex-direction: column; position: relative; }
+
+    .map-wrap { flex: 1; min-height: 0; }
+
+    .info-panel {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      width: 100%;
+      max-height: 55vh;
+      border-left: none;
+      border-top: 1px solid #e0ddd6;
+      border-radius: 16px 16px 0 0;
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+      padding: 16px 20px 20px;
+      overflow-y: auto;
+      z-index: 30;
+      transform: translateY(100%);
+      transition: transform 0.3s ease;
+    }
+    .info-panel.sheet-open {
+      transform: translateY(0);
+    }
+    .info-panel .panel-close { display: block; }
+
+    /* Drag handle for bottom sheet */
+    .info-panel::before {
+      content: '';
+      display: block;
+      width: 36px;
+      height: 4px;
+      background: #ccc;
+      border-radius: 2px;
+      margin: 0 auto 12px;
+    }
+
+    .zoom-controls { bottom: 14px; left: 10px; }
+    .zoom-btn { width: 44px; height: 44px; font-size: 22px; }
+    .zoom-lbl { display: none; }
+
+    #plat-controls, #topo-controls {
+      bottom: auto;
+      top: 10px;
+      left: 10px;
+      max-width: calc(100vw - 20px);
+      font-size: 12px;
+    }
+
+    .stats-bar {
+      padding: 6px 12px;
+      gap: 12px;
+      font-size: 11px;
+      justify-content: center;
+    }
+
+    .jwrg-watermark { width: 80px; bottom: 16px; right: 12px; }
+  }
+
+  #map-svg-container {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── Header action buttons ──────────────────────────────────── */
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .header-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 6px;
+    color: #fff;
+    font-family: 'Jost', sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+  .header-btn:hover {
+    background: rgba(255,255,255,0.20);
+    border-color: rgba(255,255,255,0.40);
+  }
+
+  /* ── Export modal ────────────────────────────────────────────── */
+  #export-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+  #export-modal.open { display: flex; }
+  #export-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.45);
+  }
+  #export-dialog {
+    position: relative;
+    background: #fff;
+    border-radius: 12px;
+    padding: 26px 26px 20px;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    box-shadow: 0 8px 40px rgba(0,0,0,0.28);
+  }
+  .exp-title {
+    font-family: 'Radley', serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: #3a4a2e;
+    margin-bottom: 18px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .exp-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    background: none;
+    border: none;
+    font-size: 22px;
+    color: #bbb;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 6px;
+  }
+  .exp-close:hover { color: #555; }
+  .exp-lbl {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #999;
+    margin-bottom: 7px;
+  }
+  .exp-fmt-row, .exp-bg-row { display: flex; gap: 5px; margin-bottom: 16px; }
+  .exp-fmt-btn, .exp-bg-btn {
+    padding: 4px 13px;
+    border-radius: 5px;
+    border: 1.5px solid #c5bfb2;
+    background: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: 'Jost', sans-serif;
+    letter-spacing: 0.5px;
+    color: #666;
+    transition: all 0.13s;
+  }
+  .exp-fmt-btn:hover, .exp-bg-btn:hover { border-color: #3a4a2e; color: #3a4a2e; }
+  .exp-fmt-btn.active, .exp-bg-btn.active { background: #3a4a2e; color: #fff; border-color: #3a4a2e; }
+  .exp-bg-btn[disabled] { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
+  #exp-res-section { margin-bottom: 14px; }
+  .exp-res-row { display: flex; align-items: center; gap: 9px; }
+  .exp-res-row label { font-size: 12px; color: #555; white-space: nowrap; }
+  .exp-res-row input[type=number] {
+    width: 82px;
+    padding: 5px 8px;
+    border: 1.5px solid #c5bfb2;
+    border-radius: 5px;
+    font-size: 13px;
+    font-family: 'Jost', sans-serif;
+    color: #333;
+  }
+  .exp-res-row input[type=number]:focus { outline: none; border-color: #3a4a2e; }
+  .exp-res-hint { font-size: 11px; color: #bbb; }
+  .exp-bw-row { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; margin-top: 14px; }
+  .exp-bw-row label {
+    font-size: 13px;
+    color: #555;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .exp-bw-row input[type=checkbox] { cursor: pointer; accent-color: #3a4a2e; width: 14px; height: 14px; }
+  .exp-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .exp-cancel {
+    padding: 7px 16px;
+    border-radius: 6px;
+    border: 1.5px solid #c5bfb2;
+    background: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'Jost', sans-serif;
+    color: #666;
+  }
+  .exp-cancel:hover { border-color: #888; }
+  .exp-go {
+    padding: 7px 20px;
+    border-radius: 6px;
+    border: none;
+    background: #3a4a2e;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'Jost', sans-serif;
+    font-weight: 600;
+    color: #fff;
+    transition: background 0.13s;
+    min-width: 96px;
+  }
+  .exp-go:hover { background: #2c3e28; }
+  .exp-go:disabled { background: #aaa; cursor: not-allowed; }
+
+  @media (max-width: 768px) {
+    .header-btn span { display: none; }
+    .header-btn { padding: 6px 10px; gap: 0; }
+  }
+
+</style>
+</head>
+<body>
+
+<!-- Shared SVG filter definitions — referenced by lot polygons in the injected map SVG.
+     Kept here (not in tennyson-map.svg) so visual-effect logic lives with the HTML/JS. -->
+<svg id="svg-filter-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Smooth inner glow: warm color bleeds inward from lot edges -->
+    <filter id="grainy-inner-glow" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feFlood flood-color="var(--glow-color)" flood-opacity="var(--glow-opacity)" result="glowColor"/>
+      <feComposite in="glowColor" in2="SourceAlpha" operator="out" result="outerFill"/>
+      <feGaussianBlur in="outerFill" stdDeviation="15" result="blurredOuter"/>
+      <feComposite in="blurredOuter" in2="SourceAlpha" operator="in" result="innerGlow"/>
+      <feMerge>
+        <feMergeNode in="SourceGraphic"/>
+        <feMergeNode in="innerGlow"/>
+      </feMerge>
+    </filter>
+    <!-- Smooth inner glow overlay: glow only, no SourceGraphic — interior transparent.
+         Used on open-space-glow to avoid doubling the fill. -->
+    <filter id="grainy-inner-glow-overlay" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feFlood flood-color="var(--glow-color)" flood-opacity="var(--glow-opacity)" result="glowColor"/>
+      <feComposite in="glowColor" in2="SourceAlpha" operator="out" result="outerFill"/>
+      <feGaussianBlur in="outerFill" stdDeviation="15" result="blurredOuter"/>
+      <feComposite in="blurredOuter" in2="SourceAlpha" operator="in" result="innerGlow"/>
+      <feMerge>
+        <feMergeNode in="innerGlow"/>
+      </feMerge>
+    </filter>
+    <!-- Smooth outer glow for lot labels: halo around glyph edges, bleeds outward -->
+    <filter id="grainy-outer-glow-label" x="-80%" y="-80%" width="260%" height="260%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="8" result="blurredOuter"/>
+      <feFlood flood-color="#d8ecc0" flood-opacity="0.95" result="glowColor"/>
+      <feComposite in="glowColor" in2="blurredOuter" operator="in" result="smoothGlow"/>
+      <feComposite in="smoothGlow" in2="SourceAlpha" operator="out" result="outerGlow"/>
+      <feMerge>
+        <feMergeNode in="outerGlow"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <!-- Builder-colored glow variants injected here by createBuilderGlowFilters() -->
+  </defs>
+</svg>
+
+<header>
+  <div>
+    <h2>Phase One</h2>
+    <h1>Preserve West</h1>
+  </div>
+  <div class="header-right">
+    <div class="meta">48 lots</div>
+    <button class="header-btn" onclick="openSaveAsModal()" title="Export map">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Export</span>
+    </button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="map-wrap" id="map-wrap">
+    <div class="map-toolbar">
+      <span class="toolbar-title">Overlays</span>
+      <button class="btn active" id="btn-ov-status"   onclick="toggleLotStatusOverlay()">Lot Status</button>
+    </div>
+    <div id="builder-legend">
+      <div id="builder-list"></div>
+      <div id="status-list"></div>
+    </div>
+    <div class="zoom-controls">
+      <div class="zoom-row"><button class="zoom-btn" title="Zoom in" onclick="adjustZoom(1.25)">+</button><span class="zoom-lbl">Zoom In</span></div>
+      <div class="zoom-row"><button class="zoom-btn" title="Zoom out" onclick="adjustZoom(0.8)">&minus;</button><span class="zoom-lbl">Zoom Out</span></div>
+      <div class="zoom-row"><button class="zoom-btn" title="Reset view" onclick="resetView()" style="font-size:13px">&#8962;</button><span class="zoom-lbl">Reset View</span></div>
+      <div class="zoom-row"><button class="zoom-btn" id="copy-view-btn" title="Copy current view" onclick="copyView()" style="font-size:10px">&#128203;</button><span class="zoom-lbl">Copy View</span></div>
+      <div class="zoom-row"><button class="zoom-btn" id="edit-btn" title="Edit mode" onclick="toggleEditMode()" style="font-size:14px">&#9998;</button><span class="zoom-lbl">Edit Mode</span></div>
+    </div>
+
+    <!-- Edit mode tools panel -->
+    <div id="edit-tools">
+      <div class="edit-tools-title">Edit Mode</div>
+      <div class="edit-hint"><b>Drag</b> labels to reposition.<br><b>Click</b> a lot to cycle status.</div>
+      <button class="edit-tool-btn" id="pick-elem-btn" onclick="toggleStylePicker()">&#9654; Pick Element Style</button>
+      <button class="edit-tool-btn" onclick="openCSSEditor()">Edit Map CSS</button>
+      <button class="edit-tool-btn" onclick="openElemPanel()">&#9776; Elements</button>
+      <button class="edit-tool-btn" onclick="resetAllLabels()">Reset Label Positions</button>
+      <button class="edit-tool-btn" id="btn-tree-edges" onclick="toggleTreeEdgePick()" style="display:none">&#127795; Tree Edges</button>
+      <button class="edit-tool-btn" id="btn-poly-label" onclick="togglePolyLabelMode()" style="display:none">&#11041; Label Polygons</button>
+      <button class="edit-tool-btn" id="btn-undo" onclick="polyLabelUndo()" style="display:none" disabled>&#8617; Undo</button>
+      <button class="edit-tool-btn primary" onclick="copyEditChanges()">Copy Changes</button>
+      <button class="edit-tool-btn primary" id="save-files-btn" onclick="saveToFiles()" style="display:none">Save to Files</button>
+    </div>
+
+    <!-- CSS editor floating panel -->
+    <div id="css-editor-panel">
+      <div class="panel-header">
+        <div class="edit-tools-title" style="margin:0">Map CSS</div>
+        <button class="panel-close-btn" onclick="closeCSSEditor()">&times;</button>
+      </div>
+      <div class="code-editor-wrap">
+        <div class="code-highlight" id="css-editor-highlight"></div>
+        <textarea id="css-editor-ta" spellcheck="false"></textarea>
+      </div>
+      <div class="panel-actions">
+        <button class="edit-tool-btn" onclick="resetCSSOverride()">Reset</button>
+        <button class="edit-tool-btn" onclick="copyCSSOverride()">Copy</button>
+        <button class="edit-tool-btn primary" onclick="applyCSSOverride()">Apply</button>
+      </div>
+    </div>
+
+    <!-- Per-element inline style popover -->
+    <div id="elem-style-popover">
+      <div class="popover-header">
+        <span class="popover-tag" id="elem-style-label">Element</span>
+        <button class="popover-close" onclick="closeElemStylePopover()">&times;</button>
+      </div>
+      <div class="elem-field-row">
+        <label class="elem-field-lbl">id</label>
+        <input id="elem-style-id" class="elem-field-input" type="text" spellcheck="false" placeholder="none">
+      </div>
+      <div class="elem-field-row">
+        <label class="elem-field-lbl">class</label>
+        <input id="elem-style-cls" class="elem-field-input" type="text" spellcheck="false" placeholder="none">
+      </div>
+      <div id="elem-cls-editors"></div>
+      <div class="elem-field-row elem-field-row--top">
+        <label class="elem-field-lbl">style</label>
+        <div class="code-editor-wrap" style="flex:1;min-width:0">
+          <div class="code-highlight" id="elem-style-highlight"></div>
+          <textarea id="elem-style-ta" class="elem-field-ta" spellcheck="false" placeholder="fill: red; stroke-width: 2;"></textarea>
+        </div>
+      </div>
+      <div class="panel-actions">
+        <button class="edit-tool-btn" onclick="closeElemStylePopover()">Cancel</button>
+        <button class="edit-tool-btn primary" onclick="applyElemStyle()">Apply</button>
+      </div>
+    </div>
+
+    <!-- Polygon label/delete panel -->
+    <div id="poly-label-panel">
+      <div class="popover-header">
+        <span class="popover-tag" id="pll-elem-tag">polygon</span>
+        <button class="popover-close" onclick="closePolyLabelPanel()">&times;</button>
+      </div>
+      <div class="elem-field-row">
+        <label class="elem-field-lbl">Type</label>
+        <select id="pll-type" class="elem-field-input" onchange="pllTypeChange()">
+          <option value="lot">Lot</option>
+          <option value="open-space">Open Space</option>
+          <option value="stream-tob">River / Stream</option>
+          <option value="road-fill">Road</option>
+          <option value="easement">Easement</option>
+          <option value="__custom__">Custom…</option>
+        </select>
+      </div>
+      <div class="elem-field-row" id="pll-custom-row" style="display:none">
+        <label class="elem-field-lbl">Custom</label>
+        <input id="pll-custom" class="elem-field-input" type="text" placeholder="css-class-name">
+      </div>
+      <div class="elem-field-row">
+        <label class="elem-field-lbl">ID</label>
+        <input id="pll-id" class="elem-field-input" type="text" placeholder="e.g. 1, A, OS-1">
+      </div>
+      <div class="elem-field-row">
+        <label class="elem-field-lbl">Label</label>
+        <input id="pll-label" class="elem-field-input" type="text" placeholder="(optional — falls back to ID)">
+      </div>
+      <div class="panel-actions" style="gap:4px">
+        <button class="edit-tool-btn" onclick="closePolyLabelPanel()">Cancel</button>
+        <button class="edit-tool-btn" style="color:#b00;border-color:#d99" onclick="polyLabelDelete()">Delete</button>
+        <button class="edit-tool-btn primary" onclick="polyLabelSave()">Save</button>
+      </div>
+    </div>
+
+    <!-- Color picker popup -->
+    <div id="color-picker-popup">
+      <canvas id="cp-gradient" width="196" height="148"></canvas>
+      <div>
+        <div id="cp-strip-label">HUE</div>
+        <canvas id="cp-hue" width="196" height="14"></canvas>
+      </div>
+      <div>
+        <div id="cp-strip-label">ALPHA</div>
+        <canvas id="cp-alpha" width="196" height="14"></canvas>
+      </div>
+      <div class="cp-row">
+        <div class="cp-swatch-wrap"><div id="cp-swatch"></div></div>
+        <input id="cp-hex-input" type="text" spellcheck="false" maxlength="9">
+        <input id="cp-alpha-val" type="text" spellcheck="false" maxlength="4" title="Alpha 0–1">
+      </div>
+      <div class="cp-actions">
+        <button class="edit-tool-btn" onclick="closeColorPicker()">Cancel</button>
+        <button class="edit-tool-btn primary" onclick="applyColorPicker()">Apply</button>
+      </div>
+    </div>
+
+    <!-- Elements panel -->
+    <div id="elem-panel">
+      <div class="panel-header" id="elem-panel-header">
+        <div class="edit-tools-title" style="margin:0">Elements</div>
+        <button class="panel-close-btn" onclick="closeElemPanel()">&times;</button>
+      </div>
+      <div id="elem-panel-list"></div>
+      <div id="elem-panel-toolbar">
+        <button class="edit-tool-btn" onclick="groupCheckedElems()" title="Wrap checked elements in a &lt;g&gt;">Group</button>
+        <button class="edit-tool-btn" onclick="ungroupSelectedElem()" title="Dissolve selected &lt;g&gt; into its parent">Ungroup</button>
+        <button class="edit-tool-btn" onclick="refreshElemPanel()" title="Refresh element list">&#8635; Refresh</button>
+      </div>
+      <div class="ep-resize-e"  data-ep-resize="e"></div>
+      <div class="ep-resize-s"  data-ep-resize="s"></div>
+      <div class="ep-resize-se" data-ep-resize="se"></div>
+    </div>
+
+    <div class="jwrg-watermark">
+      <img src="svg/PreserveWest_Map_Logo_web.svg" alt="Preserve West">
+    </div>
+
+    <!-- Plat overlay fine-tune panel -->
+    <div id="plat-controls">
+      <div class="ctrl-title">Plat Overlay</div>
+      <label><span class="lbl">Opacity</span><input type="range" id="oc-opacity" min="5" max="100" value="50" oninput="updateOverlay()"><span class="val" id="v-opacity">50%</span></label>
+      <label><span class="lbl">Scale</span><input type="range" id="oc-scale" min="80" max="120" value="94" oninput="updateOverlay()"><span class="val" id="v-scale">0.94</span></label>
+      <label><span class="lbl">X offset</span><input type="range" id="oc-dx" min="-150" max="150" value="-35" oninput="updateOverlay()"><span class="val" id="v-dx">-35</span></label>
+      <label><span class="lbl">Y offset</span><input type="range" id="oc-dy" min="-150" max="150" value="-26" oninput="updateOverlay()"><span class="val" id="v-dy">-26</span></label>
+      <label><span class="lbl">Rotate</span><input type="range" id="oc-rot" min="-15" max="15" value="0" step="0.5" oninput="updateOverlay()"><span class="val" id="v-rot">0°</span></label>
+      <label><span class="lbl">Mirror</span><span style="display:flex;gap:10px;align-items:center;flex:1;padding-left:4px">H <input type="checkbox" id="oc-fliph" onchange="updateOverlay()"> &nbsp;V <input type="checkbox" id="oc-flipv" onchange="updateOverlay()"></span></label>
+      <button style="margin-top:6px;width:100%;padding:4px;font-size:11px;cursor:pointer;background:#3a4a2e;color:#fff;border:none;border-radius:4px" onclick="copyOverlaySettings()">Copy Settings</button>
+    </div>
+
+    <!-- Topo overlay fine-tune panel -->
+    <div id="topo-controls">
+      <div class="ctrl-title">Topo Overlay</div>
+      <label><span class="lbl">Opacity</span><input type="range" id="tc-opacity" min="5" max="100" value="25" oninput="updateTopoOverlay()"><span class="val" id="tv-opacity">25%</span></label>
+      <label><span class="lbl">Scale</span><input type="range" id="tc-scale" min="80" max="120" value="100" oninput="updateTopoOverlay()"><span class="val" id="tv-scale">1.00</span></label>
+      <label><span class="lbl">X offset</span><input type="range" id="tc-dx" min="-150" max="150" value="0" oninput="updateTopoOverlay()"><span class="val" id="tv-dx">0</span></label>
+      <label><span class="lbl">Y offset</span><input type="range" id="tc-dy" min="-150" max="150" value="0" oninput="updateTopoOverlay()"><span class="val" id="tv-dy">0</span></label>
+      <label><span class="lbl">Rotate</span><input type="range" id="tc-rot" min="-15" max="15" value="0" step="0.5" oninput="updateTopoOverlay()"><span class="val" id="tv-rot">0°</span></label>
+      <label><span class="lbl">Mirror</span><span style="display:flex;gap:10px;align-items:center;flex:1;padding-left:4px">H <input type="checkbox" id="tc-fliph" onchange="updateTopoOverlay()"> &nbsp;V <input type="checkbox" id="tc-flipv" onchange="updateTopoOverlay()"></span></label>
+      <button style="margin-top:6px;width:100%;padding:4px;font-size:11px;cursor:pointer;background:#3a4a2e;color:#fff;border:none;border-radius:4px" onclick="copyTopoSettings()">Copy Settings</button>
+    </div>
+    <div id="map-svg-container"></div>
+  </div>
+
+  <div class="info-panel" id="info-panel">
+    <button class="panel-close" onclick="closePanel()">&times;</button>
+    <div class="panel-title">Lot Details</div>
+    <div class="placeholder" id="no-sel">Click any lot on the map to see details and change its status.</div>
+    <div class="lot-info" id="lot-info">
+      <div class="info-row"><span class="info-key">Lot</span><span class="info-value" id="d-num">&mdash;</span></div>
+      <div class="info-row"><span class="info-key">Acreage</span><span class="info-value" id="d-acres">&mdash;</span></div>
+      <div id="d-badge"></div>
+      <div id="d-builder" class="builder-block" style="display:none"></div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-title">Request Information</div>
+      <div id="jwrg-form"></div>
+    </div>
+  </div>
+</div>
+
+<div class="stats-bar">
+  <span>Total: <span class="stat-num" id="s-total">0</span></span>
+  <span>Available: <span class="stat-num" id="s-available">0</span></span>
+  <span>Sold: <span class="stat-num" id="s-sold">0</span></span>
+  <span>Reserved: <span class="stat-num" id="s-reserved">0</span></span>
+</div>
+
+<!-- ── Export modal ─────────────────────────────────────────────── -->
+<div id="export-modal">
+  <div id="export-backdrop" onclick="closeSaveAsModal()"></div>
+  <div id="export-dialog">
+    <div class="exp-title">Export Map</div>
+    <button class="exp-close" onclick="closeSaveAsModal()">&times;</button>
+
+    <div class="exp-lbl">Format</div>
+    <div class="exp-fmt-row">
+      <button class="exp-fmt-btn active" data-fmt="png"   onclick="setExportFmt('png')">PNG</button>
+      <button class="exp-fmt-btn"        data-fmt="jpeg"  onclick="setExportFmt('jpeg')">JPEG</button>
+      <button class="exp-fmt-btn"        data-fmt="webp"  onclick="setExportFmt('webp')">WEBP</button>
+      <button class="exp-fmt-btn"        data-fmt="svg"   onclick="setExportFmt('svg')">SVG</button>
+      <button class="exp-fmt-btn"        data-fmt="print" onclick="setExportFmt('print')">Print</button>
+    </div>
+
+    <div id="exp-res-section">
+      <div class="exp-lbl">Resolution</div>
+      <div class="exp-res-row">
+        <label for="exp-width">Width</label>
+        <input type="number" id="exp-width" value="2048" min="400" max="4096" step="1">
+        <span class="exp-res-hint">px &nbsp;(max 4096)</span>
+      </div>
+    </div>
+
+    <div id="exp-bg-section">
+      <div class="exp-lbl">Background</div>
+      <div class="exp-bg-row">
+        <button class="exp-bg-btn active" data-bg="shaded"       onclick="setExportBg('shaded')">Shaded</button>
+        <button class="exp-bg-btn"        data-bg="white"        onclick="setExportBg('white')">White</button>
+        <button class="exp-bg-btn"        data-bg="transparent"  id="exp-bg-transp" onclick="setExportBg('transparent')">Transparent</button>
+      </div>
+    </div>
+
+    <div class="exp-bw-row">
+      <label><input type="checkbox" id="exp-bw"> Black &amp; White</label>
+      <label><input type="checkbox" id="exp-topo-bg" checked> Topo background</label>
+    </div>
+
+    <div class="exp-actions">
+      <button class="exp-cancel" onclick="closeSaveAsModal()">Cancel</button>
+      <button class="exp-go" id="exp-go-btn" onclick="doSaveAs()">Export</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let LOT_DATA = [], BUILDER_DATA = [], builderByLot = {}, statuses = {};
+let builderView = false;
+let lotStatusOverlay = true;
+let easementsVisible = false;
+let selectedId = null, currentFilter = 'all';
+let scale = 0.5980731008038331, panX = -205.02230403317367, panY = -1071.7678184392619, isPanning = false, startPX, startPY;
+let _zoomAnimating = false, _zoomAnimStart = null;
+let _zoomFrom = {}, _zoomTo = {};
+let editMode = false, stylePickerMode = false, labelOffsets = {}, _lastRows = [], elemOverrides = {}, _classOverrides = {};
+let _drag = null;
+let _vertexDrag = null, _vertexLayer = null, _vertexEditTarget = null, _vertexDblClick = null;
+let polyLabelMode = false;
+let _polyLabelTarget = null;
+const _undoStack = [];
+const _UNDO_MAX = 50;
+const ZOOM_ANIM_MS = 260;
+const TREE_CONFIG = {
+  enabled: true,
+  spacing: 10,
+  scatter: 5,
+  scatterAlong: 6,
+  scale: 1.5,
+  scaleVariance: 0.5,
+  roadProximityThreshold: 40,
+  insetFromEdge: 0,
+  minEdgeLength: 20,
+  seed: 12345,
+  variants: 3,
+  sparseSpacingMult: 1.5,   // spacing multiplier for sparse edges
+  sparseScatterMult: .8,    // scatter multiplier for sparse edges
+  sparseScaleMult: 0.7,     // scale multiplier for sparse edges
+  roadFalloffDist: 80,     // distance from road where shrinking begins
+  roadFalloffInner: 20,    // distance from road where scale is clamped to roadScaleMin
+  roadScaleMin: 0.7,       // minimum scale multiplier applied at roadFalloffInner and closer
+  roadPushMargin: 5,       // SVG units to offset trees pushed off road polygons
+};
+let treesVisible = false;
+let treeEdgePickMode = false;
+let EXCLUDED_TREE_EDGES = new Set();
+let SPARSE_TREE_EDGES = new Set();
+const _LS_TREE_EDGES = 'preserve-west-excl-tree-edges';
+
+function zoomTo(newScale, newPanX, newPanY) {
+  _zoomFrom = { scale, panX, panY };
+  _zoomTo   = { scale: newScale, panX: newPanX, panY: newPanY };
+  _zoomAnimStart = null;
+  if (!_zoomAnimating) { _zoomAnimating = true; requestAnimationFrame(_zoomStep); }
+}
+function _zoomStep(ts) {
+  if (!_zoomAnimStart) _zoomAnimStart = ts;
+  const t = Math.min((ts - _zoomAnimStart) / ZOOM_ANIM_MS, 1);
+  const e = 1 - Math.pow(1 - t, 3); // ease-out cubic
+  scale = _zoomFrom.scale + (_zoomTo.scale - _zoomFrom.scale) * e;
+  panX  = _zoomFrom.panX  + (_zoomTo.panX  - _zoomFrom.panX)  * e;
+  panY  = _zoomFrom.panY  + (_zoomTo.panY  - _zoomFrom.panY)  * e;
+  applyTransform();
+  if (t < 1) { requestAnimationFrame(_zoomStep); }
+  else { scale = _zoomTo.scale; panX = _zoomTo.panX; panY = _zoomTo.panY; _zoomAnimating = false; }
+}
+const VB_W = 1240, VB_H = 1000;
+
+// ── CSV parser (handles quoted fields) ────────────────────────────
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim());
+  return lines.slice(1).map(line => {
+    const values = [];
+    let current = '', inQuotes = false;
+    for (const ch of line) {
+      if (ch === '"') { inQuotes = !inQuotes; }
+      else if (ch === ',' && !inQuotes) { values.push(current); current = ''; }
+      else { current += ch; }
+    }
+    values.push(current);
+    return Object.fromEntries(headers.map((h, i) => [h, (values[i] || '').trim()]));
+  });
+}
+
+// ── Rebuild data structures from CSV rows ─────────────────────────
+function rebuildFromCSV(rows) {
+  LOT_DATA = [];
+  BUILDER_DATA = [];
+  builderByLot = {};
+  statuses = {};
+  const builderMap = new Map();
+  rows.forEach(row => {
+    const id = row.lot_id;
+    LOT_DATA.push({ id, number: row.lot_number, acres: +row.acres });
+    statuses[id] = row.status || 'available';
+    if (row.builder_name) {
+      if (!builderMap.has(row.builder_name)) {
+        builderMap.set(row.builder_name, {
+          name: row.builder_name, short: row.builder_short,
+          contact: row.builder_contact, address: row.builder_address,
+          phone: row.builder_phone, email: row.builder_email,
+          color: row.builder_color, border: row.builder_border, lots: []
+        });
+      }
+      builderMap.get(row.builder_name).lots.push(id);
+    }
+  });
+  BUILDER_DATA = [...builderMap.values()];
+  BUILDER_DATA.forEach(b => b.lots.forEach(id => builderByLot[id] = b));
+}
+
+// ── Polygon centroid (area-weighted, not vertex mean) ─────────────
+function polygonCentroid(coords) {
+  let area = 0, cx = 0, cy = 0;
+  const n = coords.length;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = coords[i];
+    const [x1, y1] = coords[(i + 1) % n];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  }
+  area *= 0.5;
+  if (Math.abs(area) < 1e-6) {
+    return [
+      coords.reduce((s, c) => s + c[0], 0) / n,
+      coords.reduce((s, c) => s + c[1], 0) / n
+    ];
+  }
+  return [cx / (6 * area), cy / (6 * area)];
+}
+
+// ── Tree placement helpers ─────────────────────────────────────────
+function parsePointsAttr(pts) {
+  const nums = pts.trim().split(/[\s,]+/).map(Number).filter(n => !isNaN(n));
+  const coords = [];
+  for (let i = 0; i < nums.length - 1; i += 2) coords.push([nums[i], nums[i + 1]]);
+  return coords;
+}
+
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return function() {
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
+    return ((s >>> 0) / 4294967296);
+  };
+}
+
+function pointSegmentDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-10) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function nearestPointOnSegment(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-10) return [ax, ay];
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return [ax + t * dx, ay + t * dy];
+}
+
+function pointInPolygon(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Returns road interior polygons as arrays of [x,y] pairs
+function getRoadPolygons() {
+  return [...document.querySelectorAll('.road-interior')]
+    .map(el => parsePointsAttr(el.getAttribute('points') || ''))
+    .filter(p => p.length >= 3);
+}
+
+// If [px,py] is inside any road polygon, pushes it to the nearest boundary point + margin.
+// Iterates until clear of all road polygons (handles road intersections).
+function pushOffRoad(px, py, roadPolys, margin) {
+  let x = px, y = py;
+  for (let iter = 0; iter < 8; iter++) {
+    let pushed = false;
+    for (const poly of roadPolys) {
+      if (!pointInPolygon(x, y, poly)) continue;
+      // Nearest point on boundary
+      let bestX = x, bestY = y, bestDist = Infinity;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [nx, ny] = nearestPointOnSegment(x, y, poly[j][0], poly[j][1], poly[i][0], poly[i][1]);
+        const d = Math.hypot(nx - x, ny - y);
+        if (d < bestDist) { bestDist = d; bestX = nx; bestY = ny; }
+      }
+      // Push direction: from tree toward boundary (guaranteed outward)
+      const dx = bestX - x, dy = bestY - y;
+      const len = Math.hypot(dx, dy);
+      if (len > 1e-6) {
+        x = bestX + (dx / len) * margin;
+        y = bestY + (dy / len) * margin;
+      } else {
+        // Tree is exactly on boundary — nudge away from centroid
+        let cx = 0, cy = 0;
+        for (const [vx, vy] of poly) { cx += vx; cy += vy; }
+        cx /= poly.length; cy /= poly.length;
+        const cdx = x - cx, cdy = y - cy;
+        const clen = Math.hypot(cdx, cdy) || 1;
+        x += (cdx / clen) * margin;
+        y += (cdy / clen) * margin;
+      }
+      pushed = true;
+      break; // restart with updated position
+    }
+    if (!pushed) break;
+  }
+  return [x, y];
+}
+
+function buildRoadSegments() {
+  const segs = [];
+  // .road-edge polylines (edge lines along Lawrence Road)
+  document.querySelectorAll('.road-edge').forEach(el => {
+    const pts = el.getAttribute('points');
+    if (!pts) return;
+    const coords = parsePointsAttr(pts);
+    for (let i = 0; i < coords.length - 1; i++) {
+      segs.push([coords[i][0], coords[i][1], coords[i+1][0], coords[i+1][1]]);
+    }
+  });
+  // Road centerline paths (Tennyson Court, Lawrence Road) — M/L segments only
+  [].forEach(id => {  // no road centerline paths in this map
+    const el = document.getElementById(id);
+    if (!el) return;
+    const coords = [];
+    (el.getAttribute('d') || '').trim().split(/(?=[ML])/).forEach(seg => {
+      const m = seg.trim().match(/^[ML]\s*([\d.]+)[,\s]+([\d.]+)/);
+      if (m) coords.push([+m[1], +m[2]]);
+    });
+    for (let i = 0; i < coords.length - 1; i++) {
+      segs.push([coords[i][0], coords[i][1], coords[i+1][0], coords[i+1][1]]);
+    }
+  });
+  return segs;
+}
+
+function isEdgeNearRoad(ax, ay, bx, by, roadSegs, threshold) {
+  const mx = (ax + bx) / 2, my = (ay + by) / 2;
+  for (const [rax, ray, rbx, rby] of roadSegs) {
+    if (pointSegmentDist(mx, my, rax, ray, rbx, rby) < threshold) return true;
+  }
+  return false;
+}
+
+function placeTreesAlongEdge(ax, ay, bx, by, rand, cfg) {
+  const edgeLen = Math.hypot(bx - ax, by - ay);
+  if (edgeLen < 1e-6) return [];
+  const ux = (bx - ax) / edgeLen, uy = (by - ay) / edgeLen;
+  const nx = -uy, ny = ux; // perpendicular (left)
+  const results = [];
+  let t = cfg.spacing / 2;
+  while (t < edgeLen) {
+    const along = t + (rand() - 0.5) * 2 * cfg.scatterAlong;
+    const perp  = (rand() - 0.5) * 2 * cfg.scatter + cfg.insetFromEdge;
+    const x = ax + ux * along + nx * perp;
+    const y = ay + uy * along + ny * perp;
+    const scl = cfg.scale + (rand() - 0.5) * 2 * cfg.scaleVariance;
+    const variant = Math.floor(rand() * cfg.variants) + 1;
+    results.push({ x, y, scale: Math.max(0.2, scl), variant });
+    t += cfg.spacing;
+  }
+  return results;
+}
+
+async function fetchAndInjectTreeSymbols() {
+  const defs = document.querySelector('#svg-filter-defs defs');
+  if (!defs) return;
+  document.querySelectorAll('[id^="tree-symbol-"]').forEach(el => el.remove());
+  for (let i = 1; i <= TREE_CONFIG.variants; i++) {
+    try {
+      const resp = await fetch(`svg/tree-${i}.svg`, { cache: 'no-store' });
+      const text = await resp.text();
+      const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      const sym = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
+      sym.id = `tree-symbol-${i}`;
+      sym.setAttribute('viewBox', '0 0 14 14');
+      Array.from(doc.documentElement.childNodes).forEach(n => sym.appendChild(document.importNode(n, true)));
+      defs.appendChild(sym);
+    } catch(e) { console.warn('tree symbol fetch failed', i, e); }
+  }
+}
+
+function edgeKey(ax, ay, bx, by) {
+  return ax < bx || (ax === bx && ay < by)
+    ? `${ax},${ay}|${bx},${by}`
+    : `${bx},${by}|${ax},${ay}`;
+}
+
+function loadExcludedEdges() {
+  try {
+    const v = localStorage.getItem(_LS_TREE_EDGES);
+    if (v) {
+      const parsed = JSON.parse(v);
+      // support old format (plain array) and new format ({excluded, sparse})
+      if (Array.isArray(parsed)) {
+        EXCLUDED_TREE_EDGES = new Set(parsed);
+        SPARSE_TREE_EDGES = new Set();
+      } else {
+        EXCLUDED_TREE_EDGES = new Set(parsed.excluded || []);
+        SPARSE_TREE_EDGES = new Set(parsed.sparse || []);
+      }
+    }
+  } catch(e) {}
+}
+
+function saveExcludedEdges() {
+  localStorage.setItem(_LS_TREE_EDGES, JSON.stringify({
+    excluded: [...EXCLUDED_TREE_EDGES],
+    sparse: [...SPARSE_TREE_EDGES],
+  }));
+}
+
+// Parse M/L-only SVG path d attr → consecutive edge segments [[ax,ay,bx,by], ...]
+function parseMLPathEdges(d) {
+  const coords = [];
+  (d || '').trim().split(/(?=[ML])/).forEach(seg => {
+    const m = seg.trim().match(/^[ML]\s*([\d.]+)[,\s]+([\d.]+)/);
+    if (m) coords.push([+m[1], +m[2]]);
+  });
+  const edges = [];
+  for (let i = 0; i < coords.length - 1; i++)
+    edges.push([coords[i][0], coords[i][1], coords[i+1][0], coords[i+1][1]]);
+  return edges;
+}
+
+// All edges from easement paths (visible or not)
+function getEasementEdges() {
+  const edges = [];
+  document.querySelectorAll('#easement-overlay path').forEach(el => {
+    parseMLPathEdges(el.getAttribute('d')).forEach(e => edges.push(e));
+  });
+  return edges;
+}
+
+function rebuildTreeLayer() {
+  const svg = document.getElementById('map-svg');
+  if (!svg) return;
+  const old = document.getElementById('tree-layer');
+  if (old) old.remove();
+
+  const cfg = TREE_CONFIG;
+  const sparseCfg = {
+    ...cfg,
+    spacing: cfg.spacing * cfg.sparseSpacingMult,
+    scatter: cfg.scatter * cfg.sparseScatterMult,
+    scale: cfg.scale * cfg.sparseScaleMult,
+  };
+  const edgeCfg = key => SPARSE_TREE_EDGES.has(key) ? sparseCfg : cfg;
+  const rand = seededRand(cfg.seed);
+  const placements = [];
+
+  // Open space perimeter edges
+  const osEl = document.getElementById('open-space');
+  if (osEl && osEl.getAttribute('points')) {
+    const coords = parsePointsAttr(osEl.getAttribute('points'));
+    for (let i = 0; i < coords.length; i++) {
+      const [ax, ay] = coords[i];
+      const [bx, by] = coords[(i + 1) % coords.length];
+      const edgeLen = Math.hypot(bx - ax, by - ay);
+      if (edgeLen < cfg.minEdgeLength) continue;
+      const key = edgeKey(ax, ay, bx, by);
+      if (EXCLUDED_TREE_EDGES.has(key)) continue;
+      placements.push(...placeTreesAlongEdge(ax, ay, bx, by, rand, edgeCfg(key)));
+    }
+  }
+
+  // All lot edges (deduplicated by key)
+  const seen = new Set();
+  document.querySelectorAll('.lot').forEach(lot => {
+    const coords = parsePointsAttr(lot.getAttribute('points') || '');
+    for (let i = 0; i < coords.length; i++) {
+      const [ax, ay] = coords[i];
+      const [bx, by] = coords[(i + 1) % coords.length];
+      const key = edgeKey(ax, ay, bx, by);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const edgeLen = Math.hypot(bx - ax, by - ay);
+      if (edgeLen < cfg.minEdgeLength) continue;
+      if (EXCLUDED_TREE_EDGES.has(key)) continue;
+      placements.push(...placeTreesAlongEdge(ax, ay, bx, by, rand, edgeCfg(key)));
+    }
+  });
+
+  // Easement path edges
+  getEasementEdges().forEach(([ax, ay, bx, by]) => {
+    const key = edgeKey(ax, ay, bx, by);
+    if (EXCLUDED_TREE_EDGES.has(key)) return;
+    if (Math.hypot(bx - ax, by - ay) < cfg.minEdgeLength) return;
+    placements.push(...placeTreesAlongEdge(ax, ay, bx, by, rand, edgeCfg(key)));
+  });
+
+  // Push trees that landed inside road polygons back to road boundary
+  const roadPolys = getRoadPolygons();
+  if (roadPolys.length > 0) {
+    for (const p of placements) {
+      [p.x, p.y] = pushOffRoad(p.x, p.y, roadPolys, cfg.roadPushMargin);
+    }
+  }
+
+  // Road proximity scale falloff
+  if (cfg.roadFalloffDist > 0) {
+    const roadSegs = buildRoadSegments();
+    const outer = cfg.roadFalloffDist;
+    const inner = Math.min(cfg.roadFalloffInner, outer);
+    const minMult = cfg.roadScaleMin;
+    for (const p of placements) {
+      let minDist = Infinity;
+      for (const [rax, ray, rbx, rby] of roadSegs) {
+        const d = pointSegmentDist(p.x, p.y, rax, ray, rbx, rby);
+        if (d < minDist) minDist = d;
+      }
+      let mult;
+      if (minDist >= outer) {
+        mult = 1;
+      } else if (minDist <= inner) {
+        mult = minMult;
+      } else {
+        mult = minMult + (1 - minMult) * (minDist - inner) / (outer - inner);
+      }
+      p.scale *= mult;
+    }
+  }
+
+  placements.sort((a, b) => a.scale - b.scale);
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const g = document.createElementNS(ns, 'g');
+  g.id = 'tree-layer';
+  g.classList.add('tree-layer');
+  placements.forEach(({ x, y, scale: s, variant }) => {
+    const u = document.createElementNS(ns, 'use');
+    u.setAttribute('href', `#tree-symbol-${variant}`);
+    u.setAttribute('width', '14');
+    u.setAttribute('height', '14');
+    u.setAttribute('transform', `translate(${x},${y}) scale(${s}) translate(-7,-7)`);
+    g.appendChild(u);
+  });
+
+  const labelsG = svg.querySelector('.labels');
+  if (labelsG) svg.insertBefore(g, labelsG);
+  else svg.appendChild(g);
+  if (!treesVisible) g.style.display = 'none';
+
+  // Move plat + easement overlays above tree layer (easement below plat)
+  const afterTree = g.nextSibling;
+  ['easement-overlay', 'plat-overlay'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el.parentNode === svg) svg.insertBefore(el, afterTree);
+  });
+
+  if (treeEdgePickMode) renderTreeEdgePickLayer();
+}
+
+async function injectTreeLayer() {
+  await fetchAndInjectTreeSymbols();
+  rebuildTreeLayer();
+  const svg = document.getElementById('map-svg');
+  if (!svg) return;
+  const old2 = document.getElementById('lot-highlight-layer');
+  if (old2) old2.remove();
+  const hlLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  hlLayer.id = 'lot-highlight-layer';
+  svg.appendChild(hlLayer);
+}
+
+// ── Tree edge picker ───────────────────────────────────────────────
+function getAllCandidateEdges() {
+  const cfg = TREE_CONFIG;
+  const roadSegs = buildRoadSegments();
+  const result = [];
+
+  const osEl = document.getElementById('open-space');
+  if (osEl && osEl.getAttribute('points')) {
+    const coords = parsePointsAttr(osEl.getAttribute('points'));
+    for (let i = 0; i < coords.length; i++) {
+      const [ax, ay] = coords[i];
+      const [bx, by] = coords[(i + 1) % coords.length];
+      if (Math.hypot(bx - ax, by - ay) < cfg.minEdgeLength) continue;
+      const key = edgeKey(ax, ay, bx, by);
+      result.push({ key, ax, ay, bx, by,
+        nearRoad: isEdgeNearRoad(ax, ay, bx, by, roadSegs, cfg.roadProximityThreshold),
+        excluded: EXCLUDED_TREE_EDGES.has(key),
+        sparse: SPARSE_TREE_EDGES.has(key) });
+    }
+  }
+
+  const seen = new Set();
+  document.querySelectorAll('.lot').forEach(lot => {
+    const coords = parsePointsAttr(lot.getAttribute('points') || '');
+    for (let i = 0; i < coords.length; i++) {
+      const [ax, ay] = coords[i];
+      const [bx, by] = coords[(i + 1) % coords.length];
+      if (Math.hypot(bx - ax, by - ay) < cfg.minEdgeLength) continue;
+      const key = edgeKey(ax, ay, bx, by);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({ key, ax, ay, bx, by,
+        nearRoad: isEdgeNearRoad(ax, ay, bx, by, roadSegs, cfg.roadProximityThreshold),
+        excluded: EXCLUDED_TREE_EDGES.has(key),
+        sparse: SPARSE_TREE_EDGES.has(key) });
+    }
+  });
+
+  // Easement edges
+  const seenEsmt = new Set();
+  getEasementEdges().forEach(([ax, ay, bx, by]) => {
+    if (Math.hypot(bx - ax, by - ay) < cfg.minEdgeLength) return;
+    const key = edgeKey(ax, ay, bx, by);
+    if (seenEsmt.has(key)) return;
+    seenEsmt.add(key);
+    result.push({ key, ax, ay, bx, by,
+      nearRoad: isEdgeNearRoad(ax, ay, bx, by, buildRoadSegments(), cfg.roadProximityThreshold),
+      excluded: EXCLUDED_TREE_EDGES.has(key),
+      sparse: SPARSE_TREE_EDGES.has(key) });
+  });
+
+  return result;
+}
+
+function renderTreeEdgePickLayer() {
+  const svg = document.getElementById('map-svg');
+  if (!svg) return;
+  const old = document.getElementById('tree-edge-pick-layer');
+  if (old) old.remove();
+  if (!treeEdgePickMode) return;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const g = document.createElementNS(ns, 'g');
+  g.id = 'tree-edge-pick-layer';
+
+  getAllCandidateEdges().forEach(({ key, ax, ay, bx, by, nearRoad, excluded, sparse }) => {
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', ax); line.setAttribute('y1', ay);
+    line.setAttribute('x2', bx); line.setAttribute('y2', by);
+    line.setAttribute('stroke-width', '6');
+    line.setAttribute('stroke-linecap', 'round');
+    line.setAttribute('stroke-opacity', '0.82');
+
+    if (excluded) {
+      line.setAttribute('stroke', '#d63c2f');  // red — excluded
+    } else if (sparse) {
+      line.setAttribute('stroke', '#f0d020');  // yellow — sparse
+    } else if (nearRoad) {
+      line.setAttribute('stroke', '#e8a020');  // amber — near road, included (hint only)
+    } else {
+      line.setAttribute('stroke', '#2ecc71');  // green — included
+    }
+    line.addEventListener('click', ev => { ev.stopPropagation(); toggleEdgeExclusion(key); });
+    g.appendChild(line);
+  });
+
+  svg.appendChild(g); // always on top
+}
+
+function toggleEdgeExclusion(key) {
+  // Cycle: normal → sparse → excluded → normal
+  if (EXCLUDED_TREE_EDGES.has(key)) {
+    EXCLUDED_TREE_EDGES.delete(key);
+    SPARSE_TREE_EDGES.delete(key);
+  } else if (SPARSE_TREE_EDGES.has(key)) {
+    SPARSE_TREE_EDGES.delete(key);
+    EXCLUDED_TREE_EDGES.add(key);
+  } else {
+    SPARSE_TREE_EDGES.add(key);
+  }
+  saveExcludedEdges();
+  rebuildTreeLayer(); // also re-renders pick layer
+}
+
+function toggleTreeEdgePick() {
+  treeEdgePickMode = !treeEdgePickMode;
+  document.getElementById('btn-tree-edges').classList.toggle('active', treeEdgePickMode);
+  if (treeEdgePickMode) renderTreeEdgePickLayer();
+  else { const l = document.getElementById('tree-edge-pick-layer'); if (l) l.remove(); }
+}
+
+// ── Polygon label tool ─────────────────────────────────────────────
+
+function togglePolyLabelMode() {
+  polyLabelMode = !polyLabelMode;
+  document.getElementById('btn-poly-label').classList.toggle('active', polyLabelMode);
+  document.getElementById('map-svg').classList.toggle('poly-label-mode', polyLabelMode);
+  if (!polyLabelMode) closePolyLabelPanel();
+}
+
+function openPolyLabelPanel(el, clientX, clientY) {
+  _polyLabelTarget = el;
+
+  const tag = el.tagName.toLowerCase();
+  document.getElementById('pll-elem-tag').textContent = '<' + tag + '>';
+  document.getElementById('pll-id').value = el.id || '';
+  document.getElementById('pll-label').value = el.dataset.label || '';
+
+  const existingType = el.dataset.type || '';
+  const knownTypes = ['lot','open-space','stream-tob','road-fill','easement'];
+  const sel = document.getElementById('pll-type');
+  if (knownTypes.includes(existingType)) {
+    sel.value = existingType;
+  } else if (existingType) {
+    sel.value = '__custom__';
+    document.getElementById('pll-custom').value = existingType;
+  } else {
+    sel.value = 'lot';
+  }
+  pllTypeChange();
+
+  const pw = 270, ph = 260;
+  let left = clientX + 14;
+  let top  = clientY - 20;
+  if (left + pw > window.innerWidth  - 8) left = clientX - pw - 14;
+  if (top  + ph > window.innerHeight - 8) top  = window.innerHeight - ph - 8;
+  const panel = document.getElementById('poly-label-panel');
+  panel.style.left = left + 'px';
+  panel.style.top  = Math.max(8, top) + 'px';
+  panel.classList.add('open');
+  document.getElementById('pll-id').focus();
+}
+
+function closePolyLabelPanel() {
+  document.getElementById('poly-label-panel').classList.remove('open');
+  _polyLabelTarget = null;
+}
+
+function pllTypeChange() {
+  const val = document.getElementById('pll-type').value;
+  document.getElementById('pll-custom-row').style.display = val === '__custom__' ? '' : 'none';
+}
+
+function _pllSnapshot(el) {
+  return {
+    id:        el.id,
+    className: el.className && el.className.baseVal !== undefined
+               ? el.className.baseVal : (el.getAttribute('class') || ''),
+    dataType:  el.dataset.type  || '',
+    dataLabel: el.dataset.label || '',
+  };
+}
+
+function _pllPushUndo(action) {
+  _undoStack.push(action);
+  if (_undoStack.length > _UNDO_MAX) _undoStack.shift();
+  document.getElementById('btn-undo').disabled = false;
+}
+
+function polyLabelSave() {
+  if (!_polyLabelTarget) return;
+  const el = _polyLabelTarget;
+  const before = _pllSnapshot(el);
+
+  const sel     = document.getElementById('pll-type').value;
+  const typeVal = sel === '__custom__'
+    ? document.getElementById('pll-custom').value.trim()
+    : sel;
+  const idVal    = document.getElementById('pll-id').value.trim();
+  const labelVal = document.getElementById('pll-label').value.trim();
+
+  if (idVal) el.id = idVal;
+  if (typeVal) el.dataset.type = typeVal; else delete el.dataset.type;
+  if (labelVal) el.dataset.label = labelVal; else delete el.dataset.label;
+
+  _pllPushUndo({ op: 'label', el, before, after: _pllSnapshot(el) });
+  closePolyLabelPanel();
+}
+
+function polyLabelDelete() {
+  if (!_polyLabelTarget) return;
+  const el     = _polyLabelTarget;
+  const parent = el.parentNode;
+  const next   = el.nextSibling;
+  _pllPushUndo({ op: 'delete', el, parent, next });
+  el.remove();
+  closePolyLabelPanel();
+}
+
+function polyLabelUndo() {
+  if (!_undoStack.length) return;
+  const action = _undoStack.pop();
+  if (action.op === 'label') {
+    const { el, before } = action;
+    el.id = before.id;
+    if (el.className && el.className.baseVal !== undefined)
+      el.className.baseVal = before.className;
+    else el.setAttribute('class', before.className);
+    if (before.dataType)  el.dataset.type  = before.dataType;  else delete el.dataset.type;
+    if (before.dataLabel) el.dataset.label = before.dataLabel; else delete el.dataset.label;
+  } else if (action.op === 'delete') {
+    action.parent.insertBefore(action.el, action.next);
+  }
+  document.getElementById('btn-undo').disabled = _undoStack.length === 0;
+}
+
+function toggleTreeOverlay() {
+  treesVisible = !treesVisible;
+  document.getElementById('btn-ov-trees').classList.toggle('active', treesVisible);
+  const layer = document.getElementById('tree-layer');
+  if (layer) {
+    layer.style.display = treesVisible ? '' : 'none';
+  } else if (treesVisible) {
+    injectTreeLayer(); // lazy-build on first enable
+  }
+}
+
+// ── Populate SVG lot labels from CSV rows ─────────────────────────
+function populateLabels(rows) {
+  const labelsG = document.querySelector('#map-svg .labels');
+  const ns = 'http://www.w3.org/2000/svg';
+  rows.forEach(row => {
+    let g = document.querySelector(`.lot-label-group[data-lot-id="${row.lot_id}"]`);
+    if (!g) {
+      const lotEl = document.getElementById('lot-' + row.lot_id);
+      if (!lotEl || !labelsG) return;
+      const pts = lotEl.getAttribute('points');
+      if (!pts) return;
+      const nums = pts.trim().split(/[\s,]+/).map(Number).filter(n => !isNaN(n));
+      const coords = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) coords.push([nums[i], nums[i+1]]);
+      if (!coords.length) return;
+      const [cx, cy] = polygonCentroid(coords);
+      g = document.createElementNS(ns, 'g');
+      g.classList.add('lot-label-group');
+      g.setAttribute('data-lot-id', row.lot_id);
+      // filter applied via CSS (.lot-label-num/.lot-label-acres) not here
+      const savedOff = labelOffsets[row.lot_id];
+      g.setAttribute('transform', savedOff ? `translate(${savedOff.cx},${savedOff.cy})` : `translate(${cx},${cy})`);
+      const numEl = document.createElementNS(ns, 'text');
+      numEl.classList.add('lot-label-num');
+      numEl.setAttribute('x', '0');
+      numEl.setAttribute('y', '-8');
+      g.appendChild(numEl);
+      const acresEl = document.createElementNS(ns, 'text');
+      acresEl.classList.add('lot-label-acres');
+      acresEl.setAttribute('x', '0');
+      acresEl.setAttribute('y', '8');
+      g.appendChild(acresEl);
+      labelsG.appendChild(g);
+    }
+    const numEl = g.querySelector('.lot-label-num');
+    const acresEl = g.querySelector('.lot-label-acres');
+    if (numEl) numEl.textContent = 'Lot ' + row.lot_number;
+    if (acresEl) acresEl.textContent = row.acres + ' ac';
+  });
+}
+
+// ── Rebuild builder legend HTML from BUILDER_DATA ─────────────────
+function rebuildBuilderLegend() {
+  const list = document.getElementById('builder-list');
+  list.innerHTML = '<div class="legend-title">Builders</div>';
+  BUILDER_DATA.forEach((b, idx) => {
+    const label = document.createElement('label');
+    label.className = 'legend-item';
+    label.innerHTML = `<input type="checkbox" class="builder-cb" data-idx="${idx}" checked onchange="applyBuilderFilter()"><div class="swatch" style="background:${b.color};border-color:${b.border}"></div>${b.short}`;
+    list.appendChild(label);
+  });
+}
+
+// ── Rebuild status legend HTML ─────────────────────────────────────
+function rebuildStatusLegend() {
+  const el = document.getElementById('status-list');
+  el.innerHTML = '<div class="legend-title">Lot Status</div>';
+  [
+    { status: 'available', label: 'Available' },
+    { status: 'sold',      label: 'Sold' },
+    { status: 'reserved',  label: 'Reserved' },
+  ].forEach(({ status, label }) => {
+    const lbl = document.createElement('label');
+    lbl.className = 'legend-item';
+    lbl.innerHTML = `<input type="checkbox" class="status-cb" data-status="${status}" checked onchange="applyStatusFilter()"><span class="status-swatch ${status}-swatch"></span>${label}`;
+    el.appendChild(lbl);
+  });
+}
+
+// ── Load SVG + CSV from external files ─────────────────────────────
+async function loadResources() {
+  const container = document.getElementById('map-svg-container');
+  const [svgText, csvText, cssText] = await Promise.all([
+    fetch('preserve-west-map.svg', {cache: 'no-store'}).then(r => r.text()),
+    fetch('preserve-west-lots.csv', {cache: 'no-store'}).then(r => r.text()),
+    fetch('map-styles.css', {cache: 'no-store'}).then(r => r.text()),
+  ]);
+  document.getElementById('map-styles').textContent = cssText;
+  container.innerHTML = svgText;
+  container.classList.add('show-status');
+  _lastRows = parseCSV(csvText);
+  rebuildFromCSV(_lastRows);
+  _restoreSavedState();     // load saved labelOffsets before populateLabels uses them
+  populateLabels(_lastRows);
+  rebuildBuilderLegend();
+  rebuildStatusLegend();
+  LOT_DATA.forEach(lot => {
+    const el = document.getElementById('lot-' + lot.id);
+    if (el) { el.classList.remove('available','sold','reserved'); el.classList.add(statuses[lot.id] || 'available'); }
+  });
+  init();
+  injectStrokeLayer();
+  loadExcludedEdges();
+  if (treesVisible) await injectTreeLayer();
+  initEditHandlers();
+  captureOrigLabelTransforms();
+  restoreFromURL();
+}
+
+function injectStrokeLayer() {
+  const svg = document.getElementById('map-svg');
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.id = 'lot-stroke-layer';
+  document.querySelectorAll('.lot').forEach(lot => {
+    // Set filter as SVG presentation attribute (not CSS) to force per-element isolation.
+    // CSS filter on identical elements in the same parent can be batch-composited by
+    // the browser, making all lots act as one shape and breaking the inner glow.
+    lot.setAttribute('filter', 'url(#grainy-inner-glow)');
+
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    poly.setAttribute('points', lot.getAttribute('points'));
+    poly.dataset.lot = lot.dataset.lot;
+    poly.classList.add('lot-stroke');
+    g.appendChild(poly);
+  });
+  // Insert before .labels so z-order is: borders → trees → labels
+  const labelsG2 = svg.querySelector('.labels');
+  if (labelsG2) svg.insertBefore(g, labelsG2);
+  else svg.appendChild(g);
+}
+
+// Move a lot's stroke element up into the highlight layer (above trees)
+function _liftStroke(lotId) {
+  const hl = document.getElementById('lot-highlight-layer');
+  const s = document.querySelector(`#lot-stroke-layer [data-lot="${lotId}"]`);
+  if (s && hl) hl.appendChild(s);
+}
+// Move it back down into the normal stroke layer (below trees)
+function _dropStroke(lotId) {
+  const sl = document.getElementById('lot-stroke-layer');
+  const s = document.querySelector(`#lot-highlight-layer [data-lot="${lotId}"]`);
+  if (s && sl) sl.appendChild(s);
+}
+// Find a lot's stroke in either layer
+function _findStroke(lotId) {
+  return document.querySelector(`#lot-stroke-layer [data-lot="${lotId}"], #lot-highlight-layer [data-lot="${lotId}"]`);
+}
+
+function deselectAllStrokeOverlays() {
+  document.querySelectorAll('#lot-highlight-layer .lot-stroke.selected')
+    .forEach(el => {
+      el.classList.remove('selected');
+      _dropStroke(el.dataset.lot);
+    });
+}
+
+function init() {
+  document.querySelectorAll('.lot').forEach(el => {
+    el.addEventListener('click', onLotClick);
+    el.addEventListener('mouseover', () => {
+      _liftStroke(el.dataset.lot);
+      const s = _findStroke(el.dataset.lot);
+      if (s) s.classList.add('hovered');
+    });
+    el.addEventListener('mouseout', () => {
+      const s = _findStroke(el.dataset.lot);
+      if (s) s.classList.remove('hovered');
+      if (s && !s.classList.contains('selected')) _dropStroke(el.dataset.lot);
+    });
+  });
+  document.getElementById('map-svg').addEventListener('click', e => {
+    if (!e.target.classList.contains('lot')) {
+      document.querySelectorAll('.lot.selected').forEach(el => el.classList.remove('selected'));
+      deselectAllStrokeOverlays();
+      document.querySelectorAll('.lot-label-group.label-selected').forEach(el => el.classList.remove('label-selected'));
+      selectedId = null;
+      document.getElementById('no-sel').style.display = 'block';
+      document.getElementById('lot-info').classList.remove('show');
+      if (isMobile()) document.getElementById('info-panel').classList.remove('sheet-open');
+      pushURLState();
+    }
+  });
+  initPanZoom();
+  applyTransform();
+  updateStats();
+  // Ensure background topo is visible
+  const topoEl = document.getElementById('topo-bg');
+  if (topoEl) topoEl.style.display = 'block';
+  // Initialize status overlay (on by default)
+  document.getElementById('status-list').classList.add('open');
+  syncLegendPanelVisibility();
+}
+
+function onLotClick(e) {
+  e.stopPropagation();
+  if (editMode && (stylePickerMode || e.shiftKey)) { openElemStylePopover(e.currentTarget, e.clientX, e.clientY); return; }
+  if (editMode) {
+    cycleStatus(e.currentTarget.dataset.lot);
+  } else {
+    selectLot(e.currentTarget.dataset.lot);
+  }
+}
+
+function selectLot(id) {
+  document.querySelectorAll('.lot.selected').forEach(el => el.classList.remove('selected'));
+  deselectAllStrokeOverlays();
+  document.querySelectorAll('.lot-label-group.label-selected').forEach(el => el.classList.remove('label-selected'));
+  selectedId = id;
+  const el = document.getElementById('lot-' + id);
+  if (el) {
+    el.classList.add('selected');
+    el.parentNode.appendChild(el);
+  }
+  _liftStroke(id);
+  const strokeEl = _findStroke(id);
+  if (strokeEl) strokeEl.classList.add('selected');
+  const labelG = document.querySelector(`.lot-label-group[data-lot-id="${id}"]`);
+  if (labelG) labelG.classList.add('label-selected');
+  const lot = LOT_DATA.find(l => l.id === id);
+  document.getElementById('no-sel').style.display = 'none';
+  document.getElementById('lot-info').classList.add('show');
+  document.getElementById('d-num').textContent = 'Lot ' + (lot ? lot.number : id);
+  document.getElementById('d-acres').textContent = lot ? lot.acres + ' ac' : '—';
+  renderBadge(statuses[id]);
+  const b = builderByLot[id];
+  const bEl = document.getElementById('d-builder');
+  if (b) {
+    bEl.innerHTML = `<div class="b-name">${b.name}</div><div class="b-contact">${b.contact}<br>${b.address}<br>${b.phone} &middot; <a href="mailto:${b.email}">${b.email}</a></div>`;
+    bEl.style.display = 'block';
+  } else {
+    bEl.style.display = 'none';
+  }
+  openPanel();
+  pushURLState();
+}
+
+function renderBadge(status) {
+  const labels = { available: 'Available', sold: 'Sold', reserved: 'Reserved' };
+  const cls = { available: 'badge-available', sold: 'badge-sold', reserved: 'badge-reserved' };
+  document.getElementById('d-badge').innerHTML = `<span class="status-badge ${cls[status]}">${labels[status]}</span>`;
+}
+
+function setStatus(status) {
+  if (!selectedId) return;
+  statuses[selectedId] = status;
+  const el = document.getElementById('lot-' + selectedId);
+  if (el) { el.classList.remove('available','sold','reserved'); el.classList.add(status); }
+  renderBadge(status);
+  updateStats();
+  applyStatusFilter();
+}
+
+function toggleLotStatusOverlay() {
+  lotStatusOverlay = !lotStatusOverlay;
+  document.getElementById('btn-ov-status').classList.toggle('active', lotStatusOverlay);
+  document.getElementById('map-svg-container').classList.toggle('show-status', lotStatusOverlay);
+  document.getElementById('status-list').classList.toggle('open', lotStatusOverlay);
+  syncLegendPanelVisibility();
+  if (!lotStatusOverlay) setFilter('all');
+  pushURLState();
+}
+
+function toggleBuilderOverlay() {
+  builderView = !builderView;
+  document.getElementById('btn-ov-builders').classList.toggle('active', builderView);
+  document.getElementById('builder-list').classList.toggle('open', builderView);
+  applyBuilderColors();
+  if (builderView) applyBuilderFilter();
+  syncLegendPanelVisibility();
+  pushURLState();
+}
+
+function syncLegendPanelVisibility() {
+  const panel = document.getElementById('builder-legend');
+  panel.style.display = (builderView || lotStatusOverlay) ? 'flex' : 'none';
+}
+
+function createBuilderGlowFilters() {
+  const defs = document.querySelector('#svg-filter-defs defs');
+  const base = document.getElementById('grainy-inner-glow');
+  document.querySelectorAll('[id^="grainy-glow-builder-"]').forEach(el => el.remove());
+  BUILDER_DATA.forEach((b, idx) => {
+    const f = base.cloneNode(true);
+    f.setAttribute('id', `grainy-glow-builder-${idx}`);
+    f.querySelector('feFlood').setAttribute('flood-color', b.color);
+    defs.appendChild(f);
+  });
+}
+
+function applyBuilderFilter() {
+  if (!builderView) return;
+  const checkedIdxs = new Set(
+    [...document.querySelectorAll('.builder-cb:checked')].map(cb => +cb.dataset.idx)
+  );
+  document.querySelectorAll('.lot').forEach(lot => {
+    const b = builderByLot[lot.dataset.lotId];
+    if (!b) return;
+    const idx = BUILDER_DATA.indexOf(b);
+    lot.setAttribute('filter', checkedIdxs.has(idx)
+      ? `url(#grainy-glow-builder-${idx})`
+      : 'url(#grainy-inner-glow)');
+  });
+}
+
+function applyBuilderColors() {
+  if (builderView) createBuilderGlowFilters();
+  document.querySelectorAll('.lot').forEach(lot => {
+    const b = builderByLot[lot.dataset.lotId];
+    if (builderView && b) {
+      const idx = BUILDER_DATA.indexOf(b);
+      lot.setAttribute('filter', `url(#grainy-glow-builder-${idx})`);
+    } else {
+      lot.setAttribute('filter', 'url(#grainy-inner-glow)');
+    }
+  });
+}
+
+function setFilter(filter) {
+  currentFilter = filter;
+  document.querySelectorAll('.status-cb').forEach(cb => {
+    cb.checked = (filter === 'all' || cb.dataset.status === filter);
+  });
+  applyStatusFilter();
+  pushURLState();
+}
+
+function applyStatusFilter() {
+  const cbs = document.querySelectorAll('.status-cb');
+  if (!cbs.length) return;
+  const shown = new Set([...cbs].filter(cb => cb.checked).map(cb => cb.dataset.status));
+  document.querySelectorAll('.lot').forEach(el => {
+    el.classList.toggle('dimmed', !shown.has(statuses[el.dataset.lot]));
+  });
+}
+
+function updateStats() {
+  const vals = Object.values(statuses);
+  document.getElementById('s-total').textContent = LOT_DATA.length;
+  document.getElementById('s-available').textContent = vals.filter(s => s === 'available').length;
+  document.getElementById('s-sold').textContent = vals.filter(s => s === 'sold').length;
+  document.getElementById('s-reserved').textContent = vals.filter(s => s === 'reserved').length;
+}
+
+function applyTransform() {
+  document.getElementById('map-svg').setAttribute('viewBox',
+    `${-20/scale - panX/scale} ${-20/scale - panY/scale} ${VB_W/scale} ${VB_H/scale}`);
+}
+
+function adjustZoom(factor) {
+  const svg = document.getElementById('map-svg');
+  const rect = svg.getBoundingClientRect();
+  const cx = rect.width/2, cy = rect.height/2;
+  const curScale = _zoomAnimating ? _zoomTo.scale : scale;
+  const curPanX  = _zoomAnimating ? _zoomTo.panX  : panX;
+  const curPanY  = _zoomAnimating ? _zoomTo.panY  : panY;
+  const newScale = Math.min(Math.max(curScale * factor, 0.3), 10);
+  const r = newScale / curScale;
+  zoomTo(newScale, cx - r*(cx - curPanX), cy - r*(cy - curPanY));
+}
+
+function copyView() {
+  const text = JSON.stringify({ scale, panX, panY });
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.getElementById('copy-view-btn');
+    const prev = btn.textContent;
+    btn.textContent = '✓';
+    setTimeout(() => btn.innerHTML = '&#128203;', 1200);
+  });
+}
+
+function resetView() {
+  zoomTo(1.2009865115336706, -99.12704415773533, -109.15939821558845);
+  // Reset status filter to "All"
+  setFilter('all');
+  // Turn on status overlay if off
+  if (!lotStatusOverlay) toggleLotStatusOverlay();
+  // Turn off builders
+  if (builderView) toggleBuilderOverlay();
+  // Turn off plat overlay
+  if (platVisible) togglePlatOverlay();
+  // Hide topo overlay
+  if (topoFg) toggleTopoOverlay();
+  // Hide easement overlay
+  if (easementsVisible) toggleEasementOverlay();
+  // Show trees if hidden
+  if (!treesVisible) toggleTreeOverlay();
+  // Deselect lot
+  selectedId = null;
+  document.querySelectorAll('.lot.selected').forEach(el => el.classList.remove('selected'));
+  deselectAllStrokeOverlays();
+  document.getElementById('no-sel').style.display = 'block';
+  document.getElementById('lot-info').classList.remove('show');
+  history.replaceState(null, '', location.pathname + location.search);
+}
+
+// ── URL state (hash-based) ─────────────────────────────────────────
+function pushURLState() {
+  const params = new URLSearchParams();
+  if (selectedId) params.set('lot', selectedId);
+  if (currentFilter !== 'all') params.set('filter', currentFilter);
+  if (!lotStatusOverlay) params.set('status', '0');
+  if (platVisible) params.set('plat', '1');
+  if (topoFg) params.set('topo', '1');
+  if (easementsVisible) params.set('easements', '1');
+  if (builderView) params.set('builders', '1');
+  const str = params.toString();
+  history.replaceState(null, '', str ? '#' + str : location.pathname + location.search);
+}
+
+function restoreFromURL() {
+  const hash = location.hash.slice(1);
+  if (!hash) return;
+  const params = new URLSearchParams(hash);
+  const filter = params.get('filter');
+  if (filter && ['available','sold','reserved'].includes(filter)) setFilter(filter);
+  const lot = params.get('lot');
+  if (lot && document.getElementById('lot-' + lot)) selectLot(lot);
+  if (params.get('status') === '0') toggleLotStatusOverlay();
+  if (params.get('plat') === '1') togglePlatOverlay();
+  if (params.get('topo') === '1') toggleTopoOverlay();
+  if (params.get('easements') === '1') toggleEasementOverlay();
+  if (params.get('builders') === '1') toggleBuilderOverlay();
+}
+
+function isMobile() { return window.innerWidth <= 768; }
+
+function openPanel() {
+  const panel = document.getElementById('info-panel');
+  if (isMobile()) panel.classList.add('sheet-open');
+}
+function closePanel() {
+  const panel = document.getElementById('info-panel');
+  panel.classList.remove('sheet-open');
+  document.querySelectorAll('.lot.selected').forEach(el => el.classList.remove('selected'));
+  deselectAllStrokeOverlays();
+  document.querySelectorAll('.lot-label-group.label-selected').forEach(el => el.classList.remove('label-selected'));
+  selectedId = null;
+  document.getElementById('no-sel').style.display = 'block';
+  document.getElementById('lot-info').classList.remove('show');
+  pushURLState();
+}
+
+function initPanZoom() {
+  const svg = document.getElementById('map-svg');
+
+  // Mouse wheel zoom
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const f = e.deltaY < 0 ? 1.12 : 0.88;
+    const rect = svg.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const old = scale;
+    scale = Math.min(Math.max(scale*f, 0.3), 10);
+    const r = scale/old;
+    panX = mx - r*(mx - panX);
+    panY = my - r*(my - panY);
+    applyTransform();
+  }, { passive: false });
+
+  // Mouse drag pan
+  svg.addEventListener('mousedown', e => {
+    if (e.target.classList.contains('lot')) return;
+    if (editMode && e.target.closest('.lot-label-group')) return;
+    isPanning = true;
+    startPX = e.clientX - panX;
+    startPY = e.clientY - panY;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!isPanning) return;
+    panX = e.clientX - startPX;
+    panY = e.clientY - startPY;
+    applyTransform();
+  });
+  window.addEventListener('mouseup', () => { isPanning = false; });
+
+  // ── Touch support ──
+  let touchStartDist = 0, touchStartScale = 1;
+  let touchStartX = 0, touchStartY = 0;
+  let touchPanX = 0, touchPanY = 0;
+  let isTouchPanning = false;
+
+  svg.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      // Pinch zoom start
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      touchStartDist = Math.hypot(dx, dy);
+      touchStartScale = scale;
+      touchStartX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      touchStartY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      touchPanX = panX;
+      touchPanY = panY;
+      isTouchPanning = false;
+    } else if (e.touches.length === 1) {
+      if (e.target.classList.contains('lot')) return;
+      isTouchPanning = true;
+      touchStartX = e.touches[0].clientX - panX;
+      touchStartY = e.touches[0].clientY - panY;
+    }
+  }, { passive: false });
+
+  svg.addEventListener('touchmove', e => {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      const rect = svg.getBoundingClientRect();
+      const mx = midX - rect.left, my = midY - rect.top;
+      const old = scale;
+      scale = Math.min(Math.max(touchStartScale * (dist / touchStartDist), 0.3), 10);
+      const r = scale / old;
+      panX = mx - r * (mx - panX);
+      panY = my - r * (my - panY);
+      applyTransform();
+    } else if (e.touches.length === 1 && isTouchPanning) {
+      e.preventDefault();
+      panX = e.touches[0].clientX - touchStartX;
+      panY = e.touches[0].clientY - touchStartY;
+      applyTransform();
+    }
+  }, { passive: false });
+
+  svg.addEventListener('touchend', () => { isTouchPanning = false; });
+}
+
+// ── Edit mode ──────────────────────────────────────────────────────
+function toggleEditMode() {
+  editMode = !editMode;
+  const svg = document.getElementById('map-svg');
+  const btn = document.getElementById('edit-btn');
+  const panel = document.getElementById('edit-tools');
+  svg.classList.toggle('edit-mode', editMode);
+  btn.classList.toggle('active', editMode);
+  panel.classList.toggle('open', editMode);
+  ['btn-tree-edges', 'btn-poly-label', 'btn-undo'].forEach(id => {
+    document.getElementById(id).style.display = editMode ? '' : 'none';
+  });
+  if (!editMode) {
+    closeCSSEditor();
+    closeElemStylePopover();
+    closeElemPanel();
+    clearVertexAnchors();
+    _epSetSelected(null);
+    if (stylePickerMode) toggleStylePicker();
+    if (treeEdgePickMode) toggleTreeEdgePick();
+    closePolyLabelPanel();
+    if (polyLabelMode) togglePolyLabelMode();
+  }
+}
+
+function svgPoint(e) {
+  const svg = document.getElementById('map-svg');
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function parseTranslate(t) {
+  // Handles both translate(x,y) and translate(x y)
+  const m = (t || '').match(/translate\(\s*([^\s,)]+)[\s,]+([^\s,)]+)/);
+  return m ? [parseFloat(m[1]), parseFloat(m[2])] : [0, 0];
+}
+
+function initEditHandlers() {
+  const svgEl = document.getElementById('map-svg');
+
+  svgEl.addEventListener('mousedown', e => {
+    if (!editMode) return;
+    // Style picker mode and shift+click → element style editor (handled on click)
+    if (stylePickerMode || e.shiftKey) return;
+
+    // Panel-selected element drag
+    if (_epSelected) {
+      const selEl = _epGetElem(_epSelected);
+      if (selEl && (e.target === selEl || selEl.contains(e.target))) {
+        e.stopPropagation();
+        e.preventDefault();
+        const sp = svgPoint(e);
+        _drag = { g: selEl, startSvgX: sp.x, startSvgY: sp.y,
+                  origTransform: selEl.getAttribute('transform') || '', isElemDrag: true };
+        selEl.classList.add('dragging');
+        return;
+      }
+    }
+
+    // Find draggable label target
+    const g = e.target.closest('.lot-label-group');
+    const areaLbl = !g && e.target.closest('.area-label');
+    const roadLbl = !g && !areaLbl && e.target.closest('.road-label');
+    const draggable = g || areaLbl || roadLbl;
+    if (!draggable) return;
+
+    e.stopPropagation();
+    e.preventDefault();
+    const [cx, cy] = parseTranslate(draggable.getAttribute('transform'));
+    const sp = svgPoint(e);
+    const key = draggable.id || draggable.dataset.lotId || '';
+    _drag = { key, g: draggable, startSvgX: sp.x, startSvgY: sp.y, origCx: cx, origCy: cy };
+    draggable.classList.add('dragging');
+  });
+
+  window.addEventListener('mousemove', e => {
+    if (_vertexDrag) {
+      const sp = svgPoint(e);
+      const newX = _vertexDrag.origX + (sp.x - _vertexDrag.startSvg.x);
+      const newY = _vertexDrag.origY + (sp.y - _vertexDrag.startSvg.y);
+      _vertexDrag.circle.setAttribute('cx', newX);
+      _vertexDrag.circle.setAttribute('cy', newY);
+      const pts = _parsePolyPoints(_vertexDrag.poly);
+      pts[_vertexDrag.idx] = [newX, newY];
+      _vertexDrag.poly.setAttribute('points', pts.map(([x, y]) => `${x} ${y}`).join(' '));
+      return;
+    }
+    if (!_drag) return;
+    const sp = svgPoint(e);
+    if (_drag.isElemDrag) {
+      const dx = sp.x - _drag.startSvgX;
+      const dy = sp.y - _drag.startSvgY;
+      const base = _drag.origTransform;
+      _drag.g.setAttribute('transform', `translate(${dx.toFixed(2)},${dy.toFixed(2)})${base ? ' ' + base : ''}`);
+    } else {
+      const newX = _drag.origCx + (sp.x - _drag.startSvgX);
+      const newY = _drag.origCy + (sp.y - _drag.startSvgY);
+      _drag.g.setAttribute('transform', `translate(${newX},${newY})`);
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (_vertexDrag) { _vertexDrag = null; return; }
+    if (!_drag) return;
+    if (_drag.isElemDrag) {
+      _drag.g.classList.remove('dragging');
+      _drag = null;
+      return;
+    }
+    const t = _drag.g.getAttribute('transform') || '';
+    const [cx, cy] = parseTranslate(t);
+    if (_drag.key) labelOffsets[_drag.key] = { cx, cy };
+    _drag.g.classList.remove('dragging');
+    _drag = null;
+  });
+
+  // Polygon label mode: click any polygon or path to open labeler
+  svgEl.addEventListener('click', e => {
+    if (!editMode || !polyLabelMode) return;
+    const el = e.target;
+    const _noSelect = new Set(['svg','g','text','tspan','defs','filter','feBlend','feComposite','feGaussianBlur','feTurbulence','feColorMatrix','feOffset','feMerge','feMergeNode']);
+    if (_noSelect.has(el.tagName)) return;
+    e.stopPropagation();
+    openPolyLabelPanel(el, e.clientX, e.clientY);
+  });
+
+  // Shift+click or style picker → open element style editor
+  svgEl.addEventListener('click', e => {
+    if (!editMode) return;
+    if (!stylePickerMode && !e.shiftKey) return;
+    e.stopPropagation();
+    // Lots handled in onLotClick (shift+click path)
+    if (!stylePickerMode && e.target.classList.contains('lot')) return;
+    const picked = stylePickerMode ? _epPickTarget(e.target) : e.target;
+    openElemStylePopover(picked, e.clientX, e.clientY);
+  });
+}
+
+function cycleStatus(id) {
+  const order = ['available', 'reserved', 'sold'];
+  const current = statuses[id] || 'available';
+  const next = order[(order.indexOf(current) + 1) % order.length];
+  statuses[id] = next;
+  const el = document.getElementById('lot-' + id);
+  if (el) { el.classList.remove('available','sold','reserved'); el.classList.add(next); }
+  updateStats();
+  applyStatusFilter();
+}
+
+// ── Vertex anchor editing ──────────────────────────────────────────
+function _parsePolyPoints(poly) {
+  const nums = poly.getAttribute('points').trim().split(/[\s,]+/).map(Number);
+  const pts = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+  return pts;
+}
+
+function clearVertexAnchors() {
+  if (_vertexLayer) { _vertexLayer.remove(); _vertexLayer = null; }
+  if (_vertexEditTarget) {
+    if (_vertexDblClick) {
+      _vertexEditTarget.removeEventListener('dblclick', _vertexDblClick);
+      _vertexDblClick = null;
+    }
+    // Keep highlight if element is still the active panel selection
+    if (_epElemKey(_vertexEditTarget) !== _epSelected)
+      _vertexEditTarget.classList.remove('edit-pick-selected');
+    _vertexEditTarget = null;
+  }
+  _vertexDrag = null;
+}
+
+function attachVertexAnchors(el) {
+  clearVertexAnchors();
+  el.classList.add('edit-pick-selected');
+  _vertexEditTarget = el;
+  const tag = el.tagName.toLowerCase();
+  if (tag !== 'polygon' && tag !== 'polyline') return;
+  const svg = document.getElementById('map-svg');
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('id', 'vertex-anchor-layer');
+  svg.appendChild(g);
+  _vertexLayer = g;
+  const minPts = tag === 'polygon' ? 3 : 2;
+  const rcState = { circle: null, time: 0 };
+  _parsePolyPoints(el).forEach(([x, y], idx) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    c.setAttribute('cx', x);
+    c.setAttribute('cy', y);
+    c.setAttribute('r', 6);
+    c.setAttribute('class', 'vertex-anchor');
+    c.dataset.idx = idx;
+    g.appendChild(c);
+    c.addEventListener('mousedown', e => {
+      e.stopPropagation();
+      e.preventDefault();
+      const sp = svgPoint(e);
+      _vertexDrag = { circle: c, poly: el, idx, startSvg: sp, origX: x, origY: y };
+    });
+    c.addEventListener('contextmenu', e => {
+      e.stopPropagation();
+      e.preventDefault();
+      const now = Date.now();
+      if (rcState.circle === c && now - rcState.time < 500) {
+        const pts = _parsePolyPoints(el);
+        if (pts.length <= minPts) return;
+        pts.splice(idx, 1);
+        el.setAttribute('points', pts.map(([px, py]) => `${px} ${py}`).join(' '));
+        attachVertexAnchors(el);
+      } else {
+        rcState.circle = c;
+        rcState.time = now;
+      }
+    });
+  });
+
+  // Double-click on the element edge to insert a new vertex at that point
+  _vertexDblClick = e => {
+    e.stopPropagation();
+    e.preventDefault();
+    const sp = svgPoint(e);
+    const p = [sp.x, sp.y];
+    const pts = _parsePolyPoints(el);
+    const numSegs = tag === 'polygon' ? pts.length : pts.length - 1;
+    let bestDist = Infinity, bestSeg = 0;
+    for (let i = 0; i < numSegs; i++) {
+      const p1 = pts[i], p2 = pts[(i + 1) % pts.length];
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+      const lenSq = dx*dx + dy*dy;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p[0]-p1[0])*dx + (p[1]-p1[1])*dy) / lenSq)) : 0;
+      const dist = Math.hypot(p[0] - (p1[0]+t*dx), p[1] - (p1[1]+t*dy));
+      if (dist < bestDist) { bestDist = dist; bestSeg = i; }
+    }
+    const p1 = pts[bestSeg], p2 = pts[(bestSeg + 1) % pts.length];
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+    const lenSq = dx*dx + dy*dy;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p[0]-p1[0])*dx + (p[1]-p1[1])*dy) / lenSq)) : 0;
+    pts.splice(bestSeg + 1, 0, [p1[0]+t*dx, p1[1]+t*dy]);
+    el.setAttribute('points', pts.map(([px, py]) => `${+px.toFixed(1)} ${+py.toFixed(1)}`).join(' '));
+    attachVertexAnchors(el);
+    closeElemStylePopover();
+  };
+  el.addEventListener('dblclick', _vertexDblClick);
+}
+
+// Original transforms for road/area labels, captured at load time
+let _origLabelTransforms = {};
+
+function captureOrigLabelTransforms() {
+  ['label-open-space'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) _origLabelTransforms[id] = el.getAttribute('transform') || '';
+  });
+}
+
+function resetAllLabels() {
+  labelOffsets = {};
+  localStorage.removeItem('tennyson-label-offsets');
+  // Reset lot labels
+  const labelsG = document.querySelector('#map-svg .labels');
+  if (labelsG) labelsG.innerHTML = '';
+  populateLabels(_lastRows);
+  // Reset road/area labels to original transforms
+  Object.entries(_origLabelTransforms).forEach(([id, t]) => {
+    const el = document.getElementById(id);
+    if (el) { if (t) el.setAttribute('transform', t); else el.removeAttribute('transform'); }
+  });
+}
+
+function csvEscape(v) {
+  const s = String(v ?? '');
+  return (s.includes(',') || s.includes('"') || s.includes('\n'))
+    ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function buildCSV() {
+  const cols = ['lot_id','lot_number','acres','status','builder_name','builder_short','builder_contact','builder_address','builder_phone','builder_email','builder_color','builder_border'];
+  const lines = [cols.join(',')];
+  _lastRows.forEach(row => {
+    lines.push(cols.map(c => csvEscape(c === 'status' ? (statuses[row.lot_id] || row.status) : (row[c] || ''))).join(','));
+  });
+  return lines.join('\n');
+}
+
+function copyEditChanges() {
+  let text = buildCSV();
+  const allOffsets = { ...labelOffsets };
+  // Capture current road/area label transforms
+  ['label-open-space'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      const t = el.getAttribute('transform') || '';
+      if (t !== (_origLabelTransforms[id] || '')) allOffsets[id] = t;
+    }
+  });
+  if (Object.keys(allOffsets).length > 0) {
+    text += '\n\n// Label positions (JSON):\n' + JSON.stringify(allOffsets, null, 2);
+  }
+  const cssOverride = document.getElementById('map-style-override');
+  if (cssOverride && cssOverride.textContent.trim()) {
+    text += '\n\n/* Map CSS override:\n' + cssOverride.textContent.trim() + '\n*/';
+  }
+  const btn = document.querySelector('#edit-tools .edit-tool-btn.primary:not(#save-files-btn)');
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy Changes', 2000);
+  }).catch(() => { window.prompt('Copy these changes:', text); });
+}
+
+function _persistLabelState() {
+  // Collect all current label positions into one object keyed by id/lot_id
+  const state = { ...labelOffsets };
+  ['label-open-space'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      const t = el.getAttribute('transform') || '';
+      if (t && t !== (_origLabelTransforms[id] || '')) state[id] = t;
+    }
+  });
+  if (Object.keys(state).length) {
+    localStorage.setItem('tennyson-label-offsets', JSON.stringify(state));
+  } else {
+    localStorage.removeItem('tennyson-label-offsets');
+  }
+  // Persist CSS override
+  const cssOverride = document.getElementById('map-style-override');
+  const css = cssOverride ? cssOverride.textContent.trim() : '';
+  if (css) localStorage.setItem('tennyson-css-override', css);
+  else localStorage.removeItem('tennyson-css-override');
+  // Persist element attribute overrides
+  if (Object.keys(elemOverrides).length) {
+    localStorage.setItem('tennyson-elem-overrides', JSON.stringify(elemOverrides));
+  } else {
+    localStorage.removeItem('tennyson-elem-overrides');
+  }
+}
+
+function _restoreSavedState() {
+  // Restore lot label offsets and apply road/area label transforms
+  try {
+    const raw = localStorage.getItem('tennyson-label-offsets');
+    if (raw) {
+      const saved = JSON.parse(raw);
+      for (const [key, val] of Object.entries(saved)) {
+        if (val && typeof val === 'object' && val.cx !== undefined) {
+          // Lot label offset — also update the existing DOM element if present
+          labelOffsets[key] = val;
+          const g = document.querySelector(`.lot-label-group[data-lot-id="${key}"]`);
+          if (g) g.setAttribute('transform', `translate(${val.cx},${val.cy})`);
+        } else if (typeof val === 'string') {
+          // Road/area label transform
+          const el = document.getElementById(key);
+          if (el) el.setAttribute('transform', val);
+        }
+      }
+    }
+  } catch(e) { console.warn('Failed to restore label state:', e); }
+  // Restore CSS override — create the style element if it doesn't exist yet
+  try {
+    const savedCSS = localStorage.getItem('tennyson-css-override');
+    if (savedCSS) {
+      let override = document.getElementById('map-style-override');
+      if (!override) {
+        override = document.createElement('style');
+        override.id = 'map-style-override';
+        document.head.appendChild(override);
+      }
+      override.textContent = savedCSS;
+    }
+  } catch(e) {}
+  // Restore element attribute overrides
+  try {
+    const raw = localStorage.getItem('tennyson-elem-overrides');
+    if (raw) {
+      const saved = JSON.parse(raw);
+      elemOverrides = saved;
+      const svgRoot = document.getElementById('map-svg');
+      for (const [key, attrs] of Object.entries(saved)) {
+        const el = _findByElemKey(key, svgRoot);
+        if (!el) continue;
+        if (attrs.id !== undefined) {
+          if (attrs.id) el.id = attrs.id; else el.removeAttribute('id');
+        }
+        if (attrs.cls !== undefined) {
+          const safeClass = (attrs.cls || '').split(/\s+/).filter(c => c && c !== 'edit-pick-selected').join(' ');
+          if (safeClass) el.setAttribute('class', safeClass); else el.removeAttribute('class');
+        }
+        if (attrs.style !== undefined) {
+          if (attrs.style) el.setAttribute('style', attrs.style); else el.removeAttribute('style');
+        }
+      }
+    }
+  } catch(e) { console.warn('Failed to restore element overrides:', e); }
+}
+
+async function saveToFiles() {
+  const btn = document.getElementById('save-files-btn');
+  const origText = btn.textContent;
+  btn.textContent = 'Saving…';
+  btn.disabled = true;
+  // Always persist label positions and CSS to localStorage
+  _persistLabelState();
+
+  // Serialize live SVG DOM back to text, stripping transient UI classes
+  const svgEl = document.getElementById('map-svg');
+  svgEl.querySelectorAll('.edit-pick-selected').forEach(el => el.classList.remove('edit-pick-selected'));
+  const svgContent = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    new XMLSerializer().serializeToString(svgEl);
+
+  try {
+    const [csvResp, svgResp] = await Promise.all([
+      fetch('/save', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({filename: 'preserve-west-lots.csv', content: buildCSV()})
+      }),
+      fetch('/save', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({filename: 'preserve-west-map.svg', content: svgContent})
+      })
+    ]);
+    const [csvData, svgData] = await Promise.all([csvResp.json(), svgResp.json()]);
+    if (csvData.ok && svgData.ok) {
+      btn.textContent = 'Saved ✓';
+      setTimeout(() => { btn.textContent = origText; btn.disabled = false; }, 2000);
+    } else {
+      btn.textContent = 'Error!';
+      if (!csvData.ok) console.error('CSV save failed:', csvData.error);
+      if (!svgData.ok) console.error('SVG save failed:', svgData.error);
+      setTimeout(() => { btn.textContent = origText; btn.disabled = false; }, 3000);
+    }
+  } catch (e) {
+    // Dev server not running — localStorage save still succeeded for label state
+    btn.textContent = 'Saved (local)';
+    console.warn('Dev server not available; files not saved to disk:', e);
+    setTimeout(() => { btn.textContent = origText; btn.disabled = false; }, 2500);
+  }
+}
+
+// ── CSS editor ────────────────────────────────────────────────────
+// Base map styles live in map-styles.css.
+// The CSS editor injects overrides on top — add rules here to override specifics.
+const MAP_CSS_DEFAULT = `/* Override map-styles.css rules here.
+ * Examples:
+ * .lot { fill: #d4e8c0; }
+ * .area-label { font-size: 15px; }
+ * .road-label { letter-spacing: 4px; }
+ */`;
+
+async function openCSSEditor() {
+  const panel = document.getElementById('css-editor-panel');
+  const ta = document.getElementById('css-editor-ta');
+  try {
+    const resp = await fetch('map-styles.css');
+    ta.value = await resp.text();
+  } catch(e) {
+    ta.value = '/* Could not load map-styles.css */';
+  }
+  panel.classList.add('open');
+  updateCodeHighlight('css-editor-ta', 'css-editor-highlight');
+}
+
+function closeCSSEditor() {
+  document.getElementById('css-editor-panel').classList.remove('open');
+}
+
+async function applyCSSOverride() {
+  const text = document.getElementById('css-editor-ta').value;
+  // Apply immediately as a live override so changes are visible without reload
+  let style = document.getElementById('map-style-override');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'map-style-override';
+    document.head.appendChild(style);
+  }
+  style.textContent = text;
+  // Save to disk
+  try {
+    const resp = await fetch('/save', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({filename: 'map-styles.css', content: text})
+    });
+    const data = await resp.json();
+    if (!data.ok) console.error('map-styles.css save failed:', data.error);
+  } catch(e) {
+    console.warn('Dev server not available; map-styles.css not saved to disk:', e);
+  }
+}
+
+async function resetCSSOverride() {
+  try {
+    const resp = await fetch('map-styles.css');
+    document.getElementById('css-editor-ta').value = await resp.text();
+  } catch(e) {}
+  updateCodeHighlight('css-editor-ta', 'css-editor-highlight');
+}
+
+function copyCSSOverride() {
+  const text = document.getElementById('css-editor-ta').value;
+  const btn = document.querySelector('#css-editor-panel .panel-actions .edit-tool-btn:nth-child(2)');
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 2000);
+  }).catch(() => { window.prompt('Copy CSS:', text); });
+}
+
+// ── CSS rich preview renderer ─────────────────────────────────────
+function _hexLuminance(hex) {
+  const h = hex.replace('#', '');
+  let r, g, b;
+  if (h.length === 3 || h.length === 4) {
+    r = parseInt(h[0] + h[0], 16) / 255;
+    g = parseInt(h[1] + h[1], 16) / 255;
+    b = parseInt(h[2] + h[2], 16) / 255;
+  } else {
+    r = parseInt(h.slice(0, 2), 16) / 255;
+    g = parseInt(h.slice(2, 4), 16) / 255;
+    b = parseInt(h.slice(4, 6), 16) / 255;
+  }
+  [r, g, b] = [r, g, b].map(c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function _applyColorChips(escapedText) {
+  // Hex color bubbles
+  let out = escapedText.replace(/#([0-9a-fA-F]{3,8})(?=[^0-9a-fA-F]|$)/g, (match, hex) => {
+    if (![3, 4, 6, 8].includes(hex.length)) return match;
+    const lum = _hexLuminance('#' + hex);
+    const fg = lum > 0.35 ? '#111' : '#fff';
+    return `<span class="css-color-chip" style="background:#${hex};color:${fg}">${match}</span>`;
+  });
+  // rgb/rgba color bubbles
+  out = out.replace(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)([^)]*)\)/g, (match, r, g, b) => {
+    const lum = 0.2126 * r / 255 + 0.7152 * g / 255 + 0.0722 * b / 255;
+    const fg = lum > 0.35 ? '#111' : '#fff';
+    return `<span class="css-color-chip" style="background:rgb(${r},${g},${b});color:${fg}">${match}</span>`;
+  });
+  return out;
+}
+
+function renderCSSFormatted(cssText) {
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  let html = '';
+  let remaining = cssText;
+
+  while (remaining.length > 0) {
+    const cs = remaining.indexOf('/*');
+    if (cs === -1) { html += _renderCSSLines(esc(remaining)); break; }
+    if (cs > 0) html += _renderCSSLines(esc(remaining.slice(0, cs)));
+    const ce = remaining.indexOf('*/', cs + 2);
+    if (ce === -1) {
+      html += `<span class="css-tok-comment">${esc(remaining.slice(cs))}</span>`;
+      break;
+    }
+    html += `<span class="css-tok-comment">${esc(remaining.slice(cs, ce + 2))}</span>`;
+    remaining = remaining.slice(ce + 2);
+  }
+  return html;
+}
+
+// Render a semicolon-separated property list (the body of an inline rule block)
+function _renderPropList(escapedBody) {
+  // Split on semicolons, colorize each "prop: value" fragment
+  return escapedBody.split(';').map((frag, i, arr) => {
+    const isLast = i === arr.length - 1;
+    const pm = frag.match(/^(\s*)([-\w]+)(\s*:\s*)(.+?)(\s*)$/);
+    if (pm) {
+      const [, pre, prop, colon, val, post] = pm;
+      const semi = isLast ? '' : '<span class="css-tok-punct">;</span>';
+      return `${pre}<span class="css-tok-prop">${prop}</span><span class="css-tok-punct">${colon}</span>${_applyColorChips(val)}${post}${semi}`;
+    }
+    return isLast ? frag : frag + '<span class="css-tok-punct">;</span>';
+  }).join('');
+}
+
+function _renderCSSLines(escapedText) {
+  return escapedText.split('\n').map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return line;
+
+    // Standalone closing brace
+    if (trimmed === '}') return `<span class="css-tok-punct">${line}</span>`;
+
+    // Single-line block: "selector { prop: val; prop: val; }" or "selector { }"
+    const slm = line.match(/^(\s*)(.+?)\s*\{([^}]*)\}\s*$/);
+    if (slm) {
+      const [, indent, sel, body] = slm;
+      const props = body.trim() ? _renderPropList(body) : '';
+      return `${indent}<span class="css-tok-selector">${sel}</span><span class="css-tok-punct"> {</span>${props}<span class="css-tok-punct">}</span>`;
+    }
+
+    // Selector opening line (ends with '{', no closing '}')
+    if (trimmed.endsWith('{')) {
+      return `<span class="css-tok-selector">${line}</span>`;
+    }
+
+    // Property line: "  prop: value;" (inside an open block)
+    const pm = line.match(/^(\s*)([-\w]+)(\s*:\s*)(.*?)(\s*;?\s*)$/);
+    if (pm && trimmed.includes(':')) {
+      const [, indent, prop, colon, val, trail] = pm;
+      return `${indent}<span class="css-tok-prop">${prop}</span><span class="css-tok-punct">${colon}</span>${_applyColorChips(val)}<span class="css-tok-punct">${trail}</span>`;
+    }
+
+    return _applyColorChips(line);
+  }).join('\n');
+}
+
+function updateCodeHighlight(taId, highlightId) {
+  const ta = document.getElementById(taId);
+  const hl = document.getElementById(highlightId);
+  if (!ta || !hl) return;
+  hl.innerHTML = renderCSSFormatted(ta.value) + ' ';
+  // Auto-grow textarea to content height (eliminates scrollbar → no width mismatch)
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 'px';
+  // Keep highlight exactly the same height as textarea so it doesn't bleed past border
+  hl.style.height = ta.style.height;
+}
+
+// ── Draggable floating panels ─────────────────────────────────────
+function makePanelDraggable(panelEl, handleEl) {
+  let _d = null;
+  handleEl.addEventListener('mousedown', e => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    const rect = panelEl.getBoundingClientRect();
+    _d = { ox: e.clientX - rect.left, oy: e.clientY - rect.top };
+    // Convert any right/top CSS to explicit left/top so dragging works
+    panelEl.style.left = rect.left + 'px';
+    panelEl.style.top  = rect.top  + 'px';
+    panelEl.style.right  = 'auto';
+    panelEl.style.bottom = 'auto';
+    panelEl.style.position = 'fixed';
+    handleEl.style.cursor = 'grabbing';
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!_d) return;
+    const left = Math.max(0, Math.min(e.clientX - _d.ox, window.innerWidth  - panelEl.offsetWidth));
+    const top  = Math.max(0, Math.min(e.clientY - _d.oy, window.innerHeight - panelEl.offsetHeight));
+    panelEl.style.left = left + 'px';
+    panelEl.style.top  = top  + 'px';
+  });
+  document.addEventListener('mouseup', () => {
+    if (_d) { _d = null; handleEl.style.cursor = 'grab'; }
+  });
+}
+
+// ── Element style editor ──────────────────────────────────────────
+let _elemStyleTarget = null;
+
+// Returns a stable path key for an SVG element relative to #map-svg root
+function _getSVGElemKey(el) {
+  const svgRoot = document.getElementById('map-svg');
+  if (!svgRoot || !svgRoot.contains(el)) return null;
+  const parts = [];
+  let node = el;
+  while (node && node !== svgRoot) {
+    const tag = node.tagName;
+    const parent = node.parentNode;
+    const siblings = parent ? Array.from(parent.children).filter(c => c.tagName === tag) : [];
+    const idx = siblings.indexOf(node) + 1;
+    parts.unshift(siblings.length > 1 ? `${tag}[${idx}]` : tag);
+    node = parent;
+  }
+  return parts.join('/');
+}
+
+// Finds an SVG element by the path key produced by _getSVGElemKey
+function _findByElemKey(key, svgRoot) {
+  if (!key || !svgRoot) return null;
+  if (key.startsWith('#')) return document.getElementById(key.slice(1));
+  const parts = key.split('/');
+  let node = svgRoot;
+  for (const part of parts) {
+    const m = part.match(/^([A-Za-z:]+)(?:\[(\d+)\])?$/);
+    if (!m || !node) return null;
+    const [, tag, idxStr] = m;
+    const idx = idxStr ? parseInt(idxStr) - 1 : 0;
+    const children = Array.from(node.children).filter(c => c.tagName === tag);
+    node = children[idx] || null;
+  }
+  return node;
+}
+
+function toggleStylePicker() {
+  stylePickerMode = !stylePickerMode;
+  const svg = document.getElementById('map-svg');
+  const btn = document.getElementById('pick-elem-btn');
+  svg.classList.toggle('style-picker-mode', stylePickerMode);
+  btn.classList.toggle('active', stylePickerMode);
+  btn.textContent = stylePickerMode ? '✕ Done Picking' : '⬧ Pick Element Style';
+  if (!stylePickerMode) closeElemStylePopover();
+}
+
+// ── Class CSS editor helpers ───────────────────────────────────────
+function _rgbToHex(str) {
+  return str.replace(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/g, (_, r, g, b, a) => {
+    const hex = '#' + [r, g, b].map(n => parseInt(n).toString(16).padStart(2, '0')).join('');
+    if (a !== undefined && parseFloat(a) < 1) {
+      const ah = Math.round(parseFloat(a) * 255).toString(16).padStart(2, '0');
+      return hex + ah;
+    }
+    return hex;
+  });
+}
+
+function _getClassCSSText(cls) {
+  const re = new RegExp('\\.' + cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])');
+  const propMap = new Map();
+  for (const sheet of document.styleSheets) {
+    try {
+      for (const rule of sheet.cssRules) {
+        if (!(rule instanceof CSSStyleRule)) continue;
+        const sels = rule.selectorText.split(',').map(s => s.trim());
+        if (!sels.some(s => re.test(s))) continue;
+        rule.style.cssText.split(';').forEach(part => {
+          const ci = part.indexOf(':');
+          if (ci < 0) return;
+          const p = part.slice(0, ci).trim();
+          const v = _rgbToHex(part.slice(ci + 1).trim());
+          if (p) propMap.set(p, v);
+        });
+      }
+    } catch(e) {}
+  }
+  return [...propMap.entries()].map(([p, v]) => `${p}: ${v};`).join('\n');
+}
+
+function _buildClassEditors(el) {
+  const container = document.getElementById('elem-cls-editors');
+  container.innerHTML = '';
+  const classes = ((el.className && el.className.baseVal !== undefined)
+    ? el.className.baseVal.trim()
+    : (el.getAttribute('class') || ''))
+    .split(/\s+/).filter(c => c && c !== 'edit-pick-selected');
+
+  classes.forEach((cls, i) => {
+    const cssText = _classOverrides[cls] !== undefined ? _classOverrides[cls] : _getClassCSSText(cls);
+    const taId = `cls-ta-${i}`;
+    const hlId = `cls-hl-${i}`;
+    const section = document.createElement('div');
+    section.className = 'cls-editor-section';
+    section.innerHTML =
+      `<div class="cls-editor-header">.${cls}</div>` +
+      `<div class="code-editor-wrap">` +
+        `<div class="code-highlight" id="${hlId}" style="padding:5px 6px"></div>` +
+        `<textarea id="${taId}" class="elem-field-ta cls-ta" data-cls="${cls}" spellcheck="false" placeholder="/* no rules for .${cls} */"></textarea>` +
+      `</div>`;
+    container.appendChild(section);
+    const ta = document.getElementById(taId);
+    ta.value = cssText;
+    ta.addEventListener('input', () => updateCodeHighlight(taId, hlId));
+    updateCodeHighlight(taId, hlId);
+  });
+}
+
+function _applyClassCSSEditors() {
+  const clsTas = document.querySelectorAll('#elem-cls-editors .cls-ta');
+  if (!clsTas.length) return;
+  clsTas.forEach(ta => {
+    _classOverrides[ta.dataset.cls] = ta.value.trim();
+  });
+  let style = document.getElementById('map-class-override');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'map-class-override';
+    document.head.appendChild(style);
+  }
+  style.textContent = Object.entries(_classOverrides)
+    .filter(([, v]) => v)
+    .map(([cls, v]) => `.${cls} { ${v} }`)
+    .join('\n');
+}
+
+function openElemStylePopover(el, clientX, clientY) {
+  _elemStyleTarget = el;
+  _epSetSelected(_epElemKey(el));
+  attachVertexAnchors(el);
+  const pop = document.getElementById('elem-style-popover');
+  const labelEl = document.getElementById('elem-style-label');
+  const idEl = document.getElementById('elem-style-id');
+  const clsEl = document.getElementById('elem-style-cls');
+  const ta = document.getElementById('elem-style-ta');
+
+  const tag = el.tagName.toLowerCase();
+  const rawCls = ((el.className && el.className.baseVal !== undefined)
+    ? el.className.baseVal.trim()
+    : (el.getAttribute('class') || ''))
+    .split(/\s+/).filter(c => c && c !== 'edit-pick-selected').join(' ');
+
+  labelEl.textContent = '<' + tag + '>';
+  idEl.value = el.id || '';
+  clsEl.value = rawCls;
+  ta.value = el.getAttribute('style') || '';
+
+  // Build per-class CSS editors; rebuild when class names change
+  _buildClassEditors(el);
+  clsEl.oninput = () => {
+    const fakeEl = { className: { baseVal: clsEl.value }, getAttribute: () => clsEl.value };
+    _buildClassEditors(fakeEl);
+  };
+
+  // Update inline style preview
+  updateCodeHighlight('elem-style-ta', 'elem-style-highlight');
+
+  // Position popover near click, keeping within viewport
+  const pw = 300, ph = 320;
+  let left = clientX + 12;
+  let top = clientY - 20;
+  if (left + pw > window.innerWidth - 8) left = clientX - pw - 12;
+  if (top + ph > window.innerHeight - 8) top = window.innerHeight - ph - 8;
+  pop.style.left = left + 'px';
+  pop.style.top = Math.max(8, top) + 'px';
+  pop.style.right = 'auto';
+  pop.style.width = pw + 'px';
+  pop.classList.add('open');
+  ta.focus();
+}
+
+function closeElemStylePopover() {
+  clearVertexAnchors();
+  document.getElementById('elem-style-popover').classList.remove('open');
+  _elemStyleTarget = null;
+}
+
+function applyElemStyle() {
+  if (!_elemStyleTarget) return;
+  const newId    = document.getElementById('elem-style-id').value.trim();
+  const newCls   = document.getElementById('elem-style-cls').value.trim();
+  const styleStr = document.getElementById('elem-style-ta').value.trim();
+
+  // Capture stable key BEFORE changing the id
+  const key = _elemStyleTarget.id
+    ? '#' + _elemStyleTarget.id
+    : _getSVGElemKey(_elemStyleTarget);
+
+  if (newId)  _elemStyleTarget.id = newId;
+  else        _elemStyleTarget.removeAttribute('id');
+
+  if (newCls) _elemStyleTarget.setAttribute('class', newCls);
+  else        _elemStyleTarget.removeAttribute('class');
+
+  if (styleStr) _elemStyleTarget.setAttribute('style', styleStr);
+  else          _elemStyleTarget.removeAttribute('style');
+
+  // Track override for persistence
+  if (key) elemOverrides[key] = { id: newId, cls: newCls.split(/\s+/).filter(c => c && c !== 'edit-pick-selected').join(' '), style: styleStr };
+
+  // Apply any edited class CSS rules
+  _applyClassCSSEditors();
+
+  closeElemStylePopover();
+}
+
+// ── Color picker ──────────────────────────────────────────────────
+let _cpTarget = null;
+let _cpH = 0, _cpS = 1, _cpV = 1, _cpA = 1;
+let _cpDragging = null;
+let _cpCheckerPat = null;
+
+function hexToRgb(hex) {
+  hex = hex.replace('#','');
+  if (hex.length===3) hex=hex.split('').map(c=>c+c).join('');
+  if (hex.length===4) hex=hex.split('').map(c=>c+c).join('');
+  return { r:parseInt(hex.slice(0,2),16), g:parseInt(hex.slice(2,4),16),
+           b:parseInt(hex.slice(4,6),16), a:hex.length===8?parseInt(hex.slice(6,8),16)/255:1 };
+}
+function parseRgba(str) {
+  const m=str.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/);
+  return m ? {r:+m[1],g:+m[2],b:+m[3],a:m[4]!=null?+m[4]:1} : null;
+}
+function rgbToHsv(r,g,b) {
+  r/=255;g/=255;b/=255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),d=max-min;
+  let h=0,s=max===0?0:d/max,v=max;
+  if(d){switch(max){case r:h=((g-b)/d+(g<b?6:0))/6;break;case g:h=((b-r)/d+2)/6;break;case b:h=((r-g)/d+4)/6;break;}}
+  return {h,s,v};
+}
+function hsvToRgb(h,s,v) {
+  const i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);
+  const c=[[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i%6];
+  return {r:Math.round(c[0]*255),g:Math.round(c[1]*255),b:Math.round(c[2]*255)};
+}
+function toHex8(r,g,b,a) {
+  const h=[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  return a<1 ? '#'+h+Math.round(a*255).toString(16).padStart(2,'0') : '#'+h;
+}
+function cpSetFromRgb(r,g,b,a=1){const hsv=rgbToHsv(r,g,b);_cpH=hsv.h;_cpS=hsv.s;_cpV=hsv.v;_cpA=a;}
+
+function makeCheckerPat(ctx) {
+  const p=document.createElement('canvas'); p.width=p.height=10;
+  const pc=p.getContext('2d');
+  pc.fillStyle='#ccc'; pc.fillRect(0,0,10,10);
+  pc.fillStyle='#fff'; pc.fillRect(0,0,5,5); pc.fillRect(5,5,5,5);
+  return ctx.createPattern(p,'repeat');
+}
+function cpDrawGradient() {
+  const cv=document.getElementById('cp-gradient'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const {r,g,b}=hsvToRgb(_cpH,1,1);
+  ctx.fillStyle=`rgb(${r},${g},${b})`;ctx.fillRect(0,0,W,H);
+  let g2=ctx.createLinearGradient(0,0,W,0);
+  g2.addColorStop(0,'rgba(255,255,255,1)');g2.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g2;ctx.fillRect(0,0,W,H);
+  g2=ctx.createLinearGradient(0,0,0,H);
+  g2.addColorStop(0,'rgba(0,0,0,0)');g2.addColorStop(1,'rgba(0,0,0,1)');
+  ctx.fillStyle=g2;ctx.fillRect(0,0,W,H);
+  const x=_cpS*W,y=(1-_cpV)*H;
+  ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.lineWidth=1;ctx.stroke();
+}
+function cpDrawHue() {
+  const cv=document.getElementById('cp-hue'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const g=ctx.createLinearGradient(0,0,W,0);
+  for(let i=0;i<=6;i++){const {r,g:gr,b}=hsvToRgb(i/6,1,1);g.addColorStop(i/6,`rgb(${r},${gr},${b})`);}
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const x=Math.round(_cpH*W);
+  ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(Math.max(1,x-4),1,8,H-2);
+  ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.lineWidth=1;ctx.strokeRect(Math.max(1,x-4),1,8,H-2);
+}
+function cpDrawAlpha() {
+  const cv=document.getElementById('cp-alpha'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  if(!_cpCheckerPat) _cpCheckerPat=makeCheckerPat(ctx);
+  ctx.fillStyle=_cpCheckerPat;ctx.fillRect(0,0,W,H);
+  const {r,g,b}=hsvToRgb(_cpH,_cpS,_cpV);
+  const g2=ctx.createLinearGradient(0,0,W,0);
+  g2.addColorStop(0,`rgba(${r},${g},${b},0)`);g2.addColorStop(1,`rgba(${r},${g},${b},1)`);
+  ctx.fillStyle=g2;ctx.fillRect(0,0,W,H);
+  const x=Math.round(_cpA*W);
+  ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.strokeRect(Math.max(1,x-4),1,8,H-2);
+  ctx.strokeStyle='rgba(0,0,0,0.35)';ctx.lineWidth=1;ctx.strokeRect(Math.max(1,x-4),1,8,H-2);
+}
+function cpDrawAll() {
+  cpDrawGradient();cpDrawHue();cpDrawAlpha();
+  const {r,g,b}=hsvToRgb(_cpH,_cpS,_cpV);
+  document.getElementById('cp-swatch').style.background=`rgba(${r},${g},${b},${_cpA})`;
+  document.getElementById('cp-hex-input').value=toHex8(r,g,b,_cpA);
+  document.getElementById('cp-alpha-val').value=parseFloat(_cpA.toFixed(2));
+}
+
+function detectColorAtCursor(ta) {
+  const pos=ta.selectionStart,text=ta.value;
+  for(const re of [/#[0-9a-fA-F]{3,8}\b/g, /rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*[\d.]+)?\s*\)/g]) {
+    let m;
+    while((m=re.exec(text))!==null)
+      if(m.index<=pos && pos<=m.index+m[0].length)
+        return {start:m.index,end:m.index+m[0].length,value:m[0]};
+  }
+  return null;
+}
+
+function openColorPicker(ta, start, end, colorStr) {
+  _cpTarget={ta,start,end};
+  if(colorStr.startsWith('#')){const {r,g,b,a}=hexToRgb(colorStr);cpSetFromRgb(r,g,b,a);}
+  else{const c=parseRgba(colorStr);if(c)cpSetFromRgb(c.r,c.g,c.b,c.a);}
+  ta.setSelectionRange(start,end);
+  const pop=document.getElementById('color-picker-popup');
+  pop.classList.add('open');
+  const rect=ta.getBoundingClientRect(),pw=216,ph=320;
+  let left=rect.left,top=rect.bottom+6;
+  if(left+pw>window.innerWidth-8) left=window.innerWidth-pw-8;
+  if(top+ph>window.innerHeight-8) top=rect.top-ph-6;
+  pop.style.left=left+'px';pop.style.top=Math.max(8,top)+'px';
+  cpDrawAll();
+}
+function closeColorPicker() {
+  document.getElementById('color-picker-popup').classList.remove('open');
+  _cpTarget=null;
+}
+function applyColorPicker() {
+  if(!_cpTarget) return;
+  const {ta,start,end}=_cpTarget;
+  const {r,g,b}=hsvToRgb(_cpH,_cpS,_cpV);
+  const color=toHex8(r,g,b,_cpA);
+  ta.value=ta.value.slice(0,start)+color+ta.value.slice(end);
+  ta.setSelectionRange(start,start+color.length);
+  const hlId = ta.id.replace('-ta', '-highlight');
+  updateCodeHighlight(ta.id, hlId);
+  closeColorPicker();ta.focus();
+}
+
+function initColorPicker() {
+  const gradCv=document.getElementById('cp-gradient');
+  const hueCv=document.getElementById('cp-hue');
+  const alphaCv=document.getElementById('cp-alpha');
+
+  function onGrad(e){const r=gradCv.getBoundingClientRect();_cpS=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));_cpV=Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height));cpDrawAll();}
+  function onHue(e){const r=hueCv.getBoundingClientRect();_cpH=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));cpDrawAll();}
+  function onAlpha(e){const r=alphaCv.getBoundingClientRect();_cpA=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width));cpDrawAll();}
+
+  [[gradCv,onGrad],[hueCv,onHue],[alphaCv,onAlpha]].forEach(([cv,fn])=>{
+    cv.addEventListener('mousedown',e=>{_cpDragging=fn;fn(e);e.preventDefault();});
+  });
+  window.addEventListener('mousemove',e=>{if(_cpDragging)_cpDragging(e);});
+  window.addEventListener('mouseup',()=>{_cpDragging=null;});
+
+  document.getElementById('cp-hex-input').addEventListener('change',e=>{
+    const v=e.target.value.trim();
+    if(/^#[0-9a-fA-F]{3,8}$/.test(v)){const {r,g,b,a}=hexToRgb(v);cpSetFromRgb(r,g,b,a);cpDrawAll();}
+  });
+  document.getElementById('cp-alpha-val').addEventListener('change',e=>{
+    const v=parseFloat(e.target.value);
+    if(!isNaN(v)){_cpA=Math.max(0,Math.min(1,v));cpDrawAll();}
+  });
+
+  ['css-editor-ta','elem-style-ta'].forEach(id=>{
+    const ta=document.getElementById(id);
+    ta.addEventListener('click',()=>{
+      const hit=detectColorAtCursor(ta);
+      if(hit) openColorPicker(ta,hit.start,hit.end,hit.value);
+    });
+  });
+
+  // Live highlight on input + scroll sync
+  ['css-editor-ta', 'elem-style-ta'].forEach(taId => {
+    const hlId = taId.replace('-ta', '-highlight');
+    const ta = document.getElementById(taId);
+    ta.addEventListener('input',  () => updateCodeHighlight(taId, hlId));
+    ta.addEventListener('scroll', () => {
+      const hl = document.getElementById(hlId);
+      if (hl) { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; }
+    });
+  });
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (document.getElementById('color-picker-popup').classList.contains('open')) {
+      closeColorPicker(); return;
+    }
+    if (document.getElementById('elem-style-popover').classList.contains('open')) {
+      closeElemStylePopover(); return;
+    }
+    if (stylePickerMode) { toggleStylePicker(); return; }
+    if (editMode) toggleEditMode();
+  }
+});
+
+// ── Elements Panel ────────────────────────────────────────────────
+let _epCollapsed = new Set();
+let _epHidden    = new Set();
+let _epSelected  = null;
+
+const _EP_SKIP_TAGS = new Set(['defs','style','script','title','desc','metadata']);
+
+function _epSetSelected(key) {
+  if (_epSelected === key) return;
+  if (_epSelected) {
+    const prev = _epGetElem(_epSelected);
+    if (prev) prev.classList.remove('edit-pick-selected');
+  }
+  _epSelected = key;
+  if (key) {
+    const el = _epGetElem(key);
+    if (el) el.classList.add('edit-pick-selected');
+  }
+  const panel = document.getElementById('elem-panel');
+  if (panel && panel.classList.contains('open')) refreshElemPanel();
+}
+
+// Walk up from el to nearest named (id'd) SVG element listed in the panel
+function _epPickTarget(el) {
+  const svg = document.getElementById('map-svg');
+  let cur = el;
+  while (cur && cur !== svg) {
+    const tag = (cur.tagName || '').toLowerCase();
+    if (!_EP_SKIP_TAGS.has(tag) && cur.id !== 'vertex-anchor-layer') {
+      if (cur.id) return cur;
+    }
+    cur = cur.parentElement;
+  }
+  return el;
+}
+
+function openElemPanel() {
+  document.getElementById('elem-panel').classList.add('open');
+  refreshElemPanel();
+}
+function closeElemPanel() {
+  document.getElementById('elem-panel').classList.remove('open');
+}
+
+function initElemPanelResize() {
+  const panel = document.getElementById('elem-panel');
+  let _r = null;
+  panel.addEventListener('mousedown', e => {
+    const dir = e.target.dataset.epResize;
+    if (!dir) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = panel.getBoundingClientRect();
+    _r = { dir, startX: e.clientX, startY: e.clientY,
+           startW: rect.width, startH: rect.height };
+    document.body.style.userSelect = 'none';
+  });
+  document.addEventListener('mousemove', e => {
+    if (!_r) return;
+    const dw = e.clientX - _r.startX;
+    const dh = e.clientY - _r.startY;
+    if (_r.dir === 'e' || _r.dir === 'se') {
+      panel.style.width = Math.max(180, Math.min(_r.startW + dw, window.innerWidth - 32)) + 'px';
+    }
+    if (_r.dir === 's' || _r.dir === 'se') {
+      panel.style.height = Math.max(160, Math.min(_r.startH + dh, window.innerHeight - 32)) + 'px';
+    }
+  });
+  document.addEventListener('mouseup', () => {
+    if (_r) { _r = null; document.body.style.userSelect = ''; }
+  });
+}
+
+function _epElemKey(el) {
+  return el.id ? '#' + el.id : _getSVGElemKey(el);
+}
+function _epGetElem(key) {
+  if (!key) return null;
+  if (key.startsWith('#')) return document.getElementById(key.slice(1));
+  return _findByElemKey(key, document.getElementById('map-svg'));
+}
+
+function _epBuildRows(parent, depth, container) {
+  Array.from(parent.children).reverse().forEach(el => {
+    const tag = el.tagName.toLowerCase();
+    if (_EP_SKIP_TAGS.has(tag)) return;
+    if (el.id === 'vertex-anchor-layer') return;
+
+    const key = _epElemKey(el);
+    const id  = el.id || '';
+    const cls = (el.getAttribute('class') || '')
+                  .split(/\s+/).filter(c => c && c !== 'edit-pick-selected').join(' ');
+    const isG          = tag === 'g';
+    const hasKids      = isG && Array.from(el.children).some(c => !_EP_SKIP_TAGS.has(c.tagName.toLowerCase()));
+    const isCollapsed  = _epCollapsed.has(key);
+    const isHidden     = _epHidden.has(key);
+    const isSelected   = (_epSelected === key);
+
+    const row = document.createElement('div');
+    row.className = 'ep-row' +
+                    (isSelected  ? ' ep-selected'  : '') +
+                    (isHidden    ? ' ep-hidden-row' : '');
+    row.dataset.key = key;
+    row.style.paddingLeft = (6 + depth * 14) + 'px';
+
+    // ── Expand / collapse toggle ──
+    const toggle = document.createElement('button');
+    toggle.className = 'ep-toggle';
+    if (hasKids) {
+      toggle.textContent = isCollapsed ? '▶' : '▼';
+      toggle.title = isCollapsed ? 'Expand' : 'Collapse';
+      toggle.addEventListener('click', e => {
+        e.stopPropagation();
+        if (_epCollapsed.has(key)) _epCollapsed.delete(key);
+        else _epCollapsed.add(key);
+        refreshElemPanel();
+      });
+    } else {
+      toggle.style.pointerEvents = 'none';
+    }
+    row.appendChild(toggle);
+
+    // ── Checkbox (for grouping) ──
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.className = 'ep-cb';
+    cb.title = 'Select for grouping';
+    cb.addEventListener('click', e => e.stopPropagation());
+    row.appendChild(cb);
+
+    // ── Label ──
+    const label = document.createElement('div');
+    label.className = 'ep-label';
+    let lhtml = `<span class="ep-tag">&lt;${tag}&gt;</span>`;
+    if (id)       lhtml += ` <span class="ep-eid">#${id}</span>`;
+    else if (cls) lhtml += ` <span class="ep-cls">.${cls.split(' ')[0]}</span>`;
+    label.innerHTML = lhtml;
+    label.title = `<${tag}>${id ? ' #'+id : ''}${cls ? ' .'+cls : ''}`;
+    label.addEventListener('click', e => {
+      e.stopPropagation();
+      _epSetSelected(key);
+      const target = _epGetElem(key);
+      if (target) {
+        const r = target.getBoundingClientRect();
+        openElemStylePopover(target, r.left + r.width / 2, r.top + r.height / 2);
+      }
+    });
+    row.appendChild(label);
+
+    // ── Visibility toggle ──
+    const vis = document.createElement('button');
+    vis.className = 'ep-vis';
+    vis.textContent = isHidden ? '○' : '●';
+    vis.title = isHidden ? 'Show' : 'Hide';
+    vis.addEventListener('click', e => {
+      e.stopPropagation();
+      const target = _epGetElem(key);
+      if (!target) return;
+      if (_epHidden.has(key)) {
+        _epHidden.delete(key);
+        target.style.display = '';
+      } else {
+        _epHidden.add(key);
+        target.style.display = 'none';
+      }
+      refreshElemPanel();
+    });
+    row.appendChild(vis);
+
+    // ── Action buttons ──
+    const acts = document.createElement('div');
+    acts.className = 'ep-actions';
+
+    // Move up
+    const upBtn = document.createElement('button');
+    upBtn.className = 'ep-act-btn'; upBtn.title = 'Move up (forward in Z)';
+    upBtn.textContent = '↑';
+    upBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const t = _epGetElem(key);
+      if (t && t.previousElementSibling) t.parentNode.insertBefore(t, t.previousElementSibling);
+      refreshElemPanel();
+    });
+    acts.appendChild(upBtn);
+
+    // Move down
+    const downBtn = document.createElement('button');
+    downBtn.className = 'ep-act-btn'; downBtn.title = 'Move down (back in Z)';
+    downBtn.textContent = '↓';
+    downBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const t = _epGetElem(key);
+      if (t && t.nextElementSibling) t.parentNode.insertBefore(t.nextElementSibling, t);
+      refreshElemPanel();
+    });
+    acts.appendChild(downBtn);
+
+    // Duplicate
+    const dupBtn = document.createElement('button');
+    dupBtn.className = 'ep-act-btn'; dupBtn.title = 'Duplicate';
+    dupBtn.textContent = '⧉';
+    dupBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const t = _epGetElem(key);
+      if (!t) return;
+      const clone = t.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.querySelectorAll('[id]').forEach(c => c.removeAttribute('id'));
+      t.parentNode.insertBefore(clone, t.nextSibling);
+      refreshElemPanel();
+    });
+    acts.appendChild(dupBtn);
+
+    // Ungroup (only for <g>)
+    if (isG) {
+      const ugBtn = document.createElement('button');
+      ugBtn.className = 'ep-act-btn'; ugBtn.title = 'Ungroup';
+      ugBtn.textContent = '⊡';
+      ugBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        _ungroupElem(_epGetElem(key));
+        if (_epSelected === key) _epSelected = null;
+        refreshElemPanel();
+      });
+      acts.appendChild(ugBtn);
+    }
+
+    // Delete
+    const delBtn = document.createElement('button');
+    delBtn.className = 'ep-act-btn ep-del'; delBtn.title = 'Delete element';
+    delBtn.textContent = '×';
+    let _delArmed = false, _delTimer = null;
+    delBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!_delArmed) {
+        _delArmed = true;
+        delBtn.textContent = '✕'; delBtn.style.background = '#f0d0d0'; delBtn.style.color = '#9a1010';
+        _delTimer = setTimeout(() => { _delArmed = false; delBtn.textContent = '×'; delBtn.style = ''; }, 2000);
+        return;
+      }
+      clearTimeout(_delTimer);
+      const t = _epGetElem(key);
+      if (t) t.remove();
+      if (_epSelected === key) _epSelected = null;
+      refreshElemPanel();
+    });
+    acts.appendChild(delBtn);
+
+    row.appendChild(acts);
+    container.appendChild(row);
+
+    // Recurse into children
+    if (hasKids && !isCollapsed) {
+      _epBuildRows(el, depth + 1, container);
+    }
+  });
+}
+
+function refreshElemPanel() {
+  const list = document.getElementById('elem-panel-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const svg = document.getElementById('map-svg');
+  if (!svg) return;
+  _epBuildRows(svg, 0, list);
+}
+
+function groupCheckedElems() {
+  const list = document.getElementById('elem-panel-list');
+  const checked = [...list.querySelectorAll('.ep-cb:checked')];
+  if (checked.length < 2) { alert('Check at least 2 elements to group.'); return; }
+  const elems = checked.map(cb => _epGetElem(cb.closest('.ep-row').dataset.key)).filter(Boolean);
+  // Anchor insertion point at the first element in DOM order
+  let first = elems[0];
+  elems.forEach(el => { if (el.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) first = el; });
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  first.parentNode.insertBefore(g, first);
+  elems.forEach(el => g.appendChild(el));
+  _epSelected = _epElemKey(g);
+  refreshElemPanel();
+}
+
+function _ungroupElem(g) {
+  if (!g || g.tagName.toLowerCase() !== 'g') return;
+  const parent = g.parentNode;
+  [...g.children].forEach(child => parent.insertBefore(child, g));
+  g.remove();
+}
+
+function ungroupSelectedElem() {
+  if (!_epSelected) { alert('Click an element label to select it first.'); return; }
+  const el = _epGetElem(_epSelected);
+  if (!el || el.tagName.toLowerCase() !== 'g') { alert('Selected element must be a <g> group.'); return; }
+  _ungroupElem(el);
+  _epSelected = null;
+  refreshElemPanel();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadResources();
+  initColorPicker();
+
+  // Draggable panels
+  makePanelDraggable(
+    document.getElementById('css-editor-panel'),
+    document.querySelector('#css-editor-panel .panel-header')
+  );
+  makePanelDraggable(
+    document.getElementById('elem-style-popover'),
+    document.querySelector('#elem-style-popover .popover-header')
+  );
+  makePanelDraggable(
+    document.getElementById('elem-panel'),
+    document.getElementById('elem-panel-header')
+  );
+  initElemPanelResize();
+
+  // Show the "Save to Files" button only when served from localhost (dev server)
+  const host = window.location.hostname;
+  if (host === 'localhost' || host === '127.0.0.1') {
+    const btn = document.getElementById('save-files-btn');
+    if (btn) btn.style.display = '';
+  }
+});
+
+// ── Plat overlay ──────────────────────────────────────────────────
+// Base transform (computed from PDF→SVG point matching):
+// SVG_x = 0.21234 * img_px_col + (-285.19)
+// SVG_y = 0.19610 * img_px_row + 257.78
+// SVG matrix(a,b,c,d,e,f): x'=a*x+c*y+e, y'=b*x+d*y+f
+// matrix(a,0,0,a,tx,ty): svg_x = a*png_x + tx, svg_y = a*png_y + ty
+const TOPO_BASE_SX = 1.0;
+const TOPO_BASE_SY = 1.0;
+const TOPO_BASE_TX = 0;
+const TOPO_BASE_TY = 0;
+const TOPO_CX = 555, TOPO_CY = 513;
+
+let topoFg = false;
+
+function toggleTopoOverlay() {
+  topoFg = !topoFg;
+  document.getElementById('btn-ov-topo').classList.toggle('active', topoFg);
+  const panel = document.getElementById('topo-controls');
+  panel.style.display = topoFg ? 'block' : 'none';
+  if (topoFg) {
+    updateTopoOverlay();
+  } else {
+    document.getElementById('topo-overlay').style.opacity = '0';
+  }
+  pushURLState();
+}
+
+function toggleEasementOverlay() {
+  easementsVisible = !easementsVisible;
+  document.getElementById('btn-ov-easements').classList.toggle('active', easementsVisible);
+  const g = document.getElementById('easement-overlay');
+  if (g) g.style.display = easementsVisible ? '' : 'none';
+  pushURLState();
+}
+
+function copyTopoSettings() {
+  const s = {
+    opacity: document.getElementById('tc-opacity').value,
+    scale: document.getElementById('tc-scale').value,
+    dx: document.getElementById('tc-dx').value,
+    dy: document.getElementById('tc-dy').value,
+    rot: document.getElementById('tc-rot').value,
+    flipH: document.getElementById('tc-fliph').checked,
+    flipV: document.getElementById('tc-flipv').checked
+  };
+  const text = `opacity="${s.opacity}" scale="${s.scale}" dx="${s.dx}" dy="${s.dy}" rot="${s.rot}" flipH=${s.flipH} flipV=${s.flipV}`;
+  console.log('Topo overlay settings:', text);
+  const btn = document.querySelector('#topo-controls button');
+  try {
+    navigator.clipboard.writeText(text);
+    btn.textContent = 'Copied!';
+  } catch(e) {
+    window.prompt('Copy these settings:', text);
+  }
+  setTimeout(() => btn.textContent = 'Copy Settings', 2000);
+}
+
+function updateTopoOverlay() {
+  const opacity = +document.getElementById('tc-opacity').value / 100;
+  const scale   = +document.getElementById('tc-scale').value / 100;
+  const dx      = +document.getElementById('tc-dx').value;
+  const dy      = +document.getElementById('tc-dy').value;
+  const rot     = +document.getElementById('tc-rot').value;
+  const flipH   = document.getElementById('tc-fliph').checked ? -1 : 1;
+  const flipV   = document.getElementById('tc-flipv').checked ? -1 : 1;
+
+  document.getElementById('tv-opacity').textContent = Math.round(opacity*100) + '%';
+  document.getElementById('tv-scale').textContent   = scale.toFixed(2);
+  document.getElementById('tv-dx').textContent      = dx;
+  document.getElementById('tv-dy').textContent      = dy;
+  document.getElementById('tv-rot').textContent     = rot + '°';
+
+  const sx = TOPO_BASE_SX * scale;
+  const sy = TOPO_BASE_SY * scale;
+  const tx = TOPO_BASE_TX * scale + (1 - scale) * TOPO_CX + dx;
+  const ty = TOPO_BASE_TY * scale + (1 - scale) * TOPO_CY + dy;
+  const base = `matrix(${sx},0,0,${sy},${tx},${ty})`;
+
+  const pre = `translate(${TOPO_CX},${TOPO_CY}) rotate(${rot}) scale(${flipH},${flipV}) translate(${-TOPO_CX},${-TOPO_CY})`;
+
+  const img = document.getElementById('topo-overlay');
+  img.setAttribute('transform', `${pre} ${base}`);
+  img.style.opacity = opacity;
+}
+
+const BASE_SX = 0.3;      // png_x → SVG_x scale (from Illustrator-aligned SVG transform)
+const BASE_SY = 0.3;      // png_y → SVG_y scale
+const BASE_TX = -61.3;    // SVG_x translation
+const BASE_TY = 70.5;     // SVG_y translation
+// Centre of lot area in SVG coords (used for scale-about-centre)
+const OV_CX = 555, OV_CY = 513;
+
+let platVisible = false;
+
+function togglePlatOverlay() {
+  platVisible = !platVisible;
+  document.getElementById('btn-ov-plat').classList.toggle('active', platVisible);
+  const img = document.getElementById('plat-overlay');
+  const panel = document.getElementById('plat-controls');
+  panel.style.display = platVisible ? 'block' : 'none';
+  document.querySelector('.labels').style.display = platVisible ? 'none' : '';
+  if (platVisible) {
+    img.style.display = 'block';
+    img.style.opacity = '0';
+    requestAnimationFrame(() => updateOverlay());
+  } else {
+    img.style.opacity = '0';
+    setTimeout(() => { if (!platVisible) img.style.display = 'none'; }, 400);
+  }
+  pushURLState();
+}
+
+function copyOverlaySettings() {
+  const s = {
+    opacity: document.getElementById('oc-opacity').value,
+    scale: document.getElementById('oc-scale').value,
+    dx: document.getElementById('oc-dx').value,
+    dy: document.getElementById('oc-dy').value,
+    rot: document.getElementById('oc-rot').value,
+    flipH: document.getElementById('oc-fliph').checked,
+    flipV: document.getElementById('oc-flipv').checked
+  };
+  const text = `opacity="${s.opacity}" scale="${s.scale}" dx="${s.dx}" dy="${s.dy}" rot="${s.rot}" flipH=${s.flipH} flipV=${s.flipV}`;
+  console.log('Overlay settings:', text);
+  const btn = document.querySelector('#plat-controls button');
+  try {
+    navigator.clipboard.writeText(text);
+    btn.textContent = 'Copied!';
+  } catch(e) {
+    window.prompt('Copy these settings:', text);
+  }
+  setTimeout(() => btn.textContent = 'Copy Settings', 2000);
+}
+
+function updateOverlay() {
+  const opacity = +document.getElementById('oc-opacity').value / 100;
+  const scale   = +document.getElementById('oc-scale').value / 100;
+  const dx      = +document.getElementById('oc-dx').value;
+  const dy      = +document.getElementById('oc-dy').value;
+  const rot     = +document.getElementById('oc-rot').value;
+  const flipH   = document.getElementById('oc-fliph').checked ? -1 : 1;
+  const flipV   = document.getElementById('oc-flipv').checked ? -1 : 1;
+
+  document.getElementById('v-opacity').textContent = Math.round(opacity*100) + '%';
+  document.getElementById('v-scale').textContent   = scale.toFixed(2);
+  document.getElementById('v-dx').textContent      = dx;
+  document.getElementById('v-dy').textContent      = dy;
+  document.getElementById('v-rot').textContent     = rot + '°';
+
+  // Base alignment matrix, scaled about lot-area centre
+  const sx = BASE_SX * scale;
+  const sy = BASE_SY * scale;
+  const tx = BASE_TX * scale + (1 - scale) * OV_CX + dx;
+  const ty = BASE_TY * scale + (1 - scale) * OV_CY + dy;
+  const base = `matrix(${sx},0,0,${sy},${tx},${ty})`;
+
+  // Rotate + mirror applied around lot-area centre, after base placement
+  const pre = `translate(${OV_CX},${OV_CY}) rotate(${rot}) scale(${flipH},${flipV}) translate(${-OV_CX},${-OV_CY})`;
+
+  const img = document.getElementById('plat-overlay');
+  img.setAttribute('transform', `${pre} ${base}`);
+  img.style.opacity = opacity;
+}
+
+// ── Export / Print ─────────────────────────────────────────────────
+
+// Fetch map-styles.css and strip interactive-only sections for export
+async function _getMapStylesCSS() {
+  const fontImport = "@import url('https://fonts.googleapis.com/css2?family=Radley:ital@0;1&family=Jost:wght@300;400;500;600&display=swap');";
+  try {
+    const text = await fetch('map-styles.css', {cache: 'no-store'}).then(r => r.text());
+    // Everything from "Edit mode" onward is interactive-only — drop it
+    const cutAt = text.indexOf('/* ── Edit mode');
+    const mapCss = cutAt > 0 ? text.slice(0, cutAt).trimEnd() : text;
+    return fontImport + '\n' + mapCss;
+  } catch(e) {
+    return fontImport;
+  }
+}
+
+let exportFmt = 'png';
+let exportBg  = 'shaded';
+
+// B&W overrides applied on top of EXPORT_CSS when bw=true
+const EXPORT_CSS_BW = [
+  ".lot{fill:#ffffff;stroke:#000000;stroke-width:1.5}",
+  ".road-fill{fill:none;stroke:#ffffff;stroke-width:42;stroke-linecap:round;stroke-linejoin:round}",
+  ".road-interior{fill:#ffffff}",
+  ".road-edge{stroke:#000000;stroke-width:2}",
+  ".road-label{fill:#000000}",
+  // White outer stroke + hard drop shadow on lot labels for legibility
+  ".lot-label-num{fill:#000000;paint-order:stroke fill;stroke:#ffffff;stroke-width:3;stroke-linejoin:round;filter:url(#export-label-shadow)}",
+  ".lot-label-acres{fill:#000000;paint-order:stroke fill;stroke:#ffffff;stroke-width:2;stroke-linejoin:round;filter:url(#export-label-shadow)}",
+  ".stream-tob{stroke:#000000}",
+  ".stream-buffer{stroke:#000000}",
+  ".easement{stroke:#000000}",
+  ".esmt{stroke:#000000}",
+  ".esmt-closed{fill:#aaaaaa;fill-opacity:0.25}",
+].join('\n');
+
+function openSaveAsModal() {
+  document.getElementById('export-modal').classList.add('open');
+  setExportFmt('png');
+}
+function closeSaveAsModal() {
+  document.getElementById('export-modal').classList.remove('open');
+}
+function setExportFmt(fmt) {
+  exportFmt = fmt;
+  document.querySelectorAll('.exp-fmt-btn').forEach(b => b.classList.toggle('active', b.dataset.fmt === fmt));
+  const raster = ['png','jpeg','webp'].includes(fmt);
+  document.getElementById('exp-res-section').style.display = raster ? '' : 'none';
+  document.getElementById('exp-go-btn').textContent = fmt === 'print' ? 'Print' : 'Export';
+  // Transparent not valid for JPEG (no alpha) or Print
+  const noTransp = fmt === 'jpeg' || fmt === 'print';
+  document.getElementById('exp-bg-transp').toggleAttribute('disabled', noTransp);
+  if (noTransp && exportBg === 'transparent') setExportBg('shaded');
+}
+function setExportBg(bg) {
+  exportBg = bg;
+  document.querySelectorAll('.exp-bg-btn').forEach(b => b.classList.toggle('active', b.dataset.bg === bg));
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('export-modal').classList.contains('open')) closeSaveAsModal();
+});
+
+function _buildExportLegend(ns, bw) {
+  const showBuilders = builderView && BUILDER_DATA.length;
+  const showStatus = lotStatusOverlay;
+  if (!showBuilders && !showStatus) return null;
+
+  const g = document.createElementNS(ns, 'g');
+  const pad = 10, itemH = 18, titleH = 18;
+  const x = 10;
+
+  // Status legend dimensions
+  const statItems = [
+    { label: 'Available', color: bw ? '#f2f2f2' : '#cce8c2', border: bw ? '#888' : '#8a9e72' },
+    { label: 'Sold',      color: bw ? '#aaaaaa' : '#e8c2c2', border: bw ? '#888' : '#c08080' },
+    { label: 'Reserved',  color: bw ? '#d8d8d8' : '#f5e8b0', border: bw ? '#888' : '#d4b84a' },
+  ];
+  const statusBoxH = showStatus ? (pad + titleH + statItems.length * itemH + pad) : 0;
+  const statusBoxW = 120;
+
+  // Builder legend dimensions
+  const maxLen = showBuilders ? BUILDER_DATA.reduce((m, b) => Math.max(m, b.short.length), 0) : 0;
+  const builderBoxW = showBuilders ? Math.max(130, maxLen * 7 + 38) : 0;
+  const builderBoxH = showBuilders ? (pad + titleH + BUILDER_DATA.length * itemH + pad) : 0;
+
+  const gap = (showBuilders && showStatus) ? 6 : 0;
+
+  // Draw builder legend at the very bottom
+  if (showBuilders) {
+    const y = 944 - builderBoxH;
+    const bg = document.createElementNS(ns, 'rect');
+    [['x',x],['y',y],['width',builderBoxW],['height',builderBoxH],['fill', bw ? '#fff' : 'rgba(255,255,255,0.92)'],['rx',6],['stroke','#ccc'],['stroke-width',0.5]].forEach(([k,v]) => bg.setAttribute(k,v));
+    g.appendChild(bg);
+    const title = document.createElementNS(ns, 'text');
+    [['x',x+pad],['y',y+pad+11],['font-family','Jost,sans-serif'],['font-size',9],['font-weight',600],['letter-spacing',1],['fill', bw ? '#000' : '#3a4a2e']].forEach(([k,v]) => title.setAttribute(k,v));
+    title.textContent = 'BUILDERS';
+    g.appendChild(title);
+    BUILDER_DATA.forEach((b, i) => {
+      const iy = y + pad + titleH + i * itemH;
+      const sw = document.createElementNS(ns, 'rect');
+      [['x',x+pad],['y',iy+1],['width',12],['height',12],['fill', bw ? 'none' : b.color],['stroke', bw ? '#888' : b.border],['stroke-width',1.5],['rx',2]].forEach(([k,v]) => sw.setAttribute(k,v));
+      g.appendChild(sw);
+      const lbl = document.createElementNS(ns, 'text');
+      [['x',x+pad+16],['y',iy+11],['font-family','Jost,sans-serif'],['font-size',11],['fill', bw ? '#333' : '#444']].forEach(([k,v]) => lbl.setAttribute(k,v));
+      lbl.textContent = b.short;
+      g.appendChild(lbl);
+    });
+  }
+
+  // Draw status legend above builder legend
+  if (showStatus) {
+    const y = 944 - builderBoxH - gap - statusBoxH;
+    const bg = document.createElementNS(ns, 'rect');
+    [['x',x],['y',y],['width',statusBoxW],['height',statusBoxH],['fill', bw ? '#fff' : 'rgba(255,255,255,0.92)'],['rx',6],['stroke','#ccc'],['stroke-width',0.5]].forEach(([k,v]) => bg.setAttribute(k,v));
+    g.appendChild(bg);
+    const title = document.createElementNS(ns, 'text');
+    [['x',x+pad],['y',y+pad+11],['font-family','Jost,sans-serif'],['font-size',9],['font-weight',600],['letter-spacing',1],['fill', bw ? '#000' : '#3a4a2e']].forEach(([k,v]) => title.setAttribute(k,v));
+    title.textContent = 'LOT STATUS';
+    g.appendChild(title);
+    statItems.forEach((item, i) => {
+      const iy = y + pad + titleH + i * itemH;
+      const sw = document.createElementNS(ns, 'rect');
+      [['x',x+pad],['y',iy+1],['width',12],['height',12],['fill',item.color],['stroke',item.border],['stroke-width',1],['rx',2]].forEach(([k,v]) => sw.setAttribute(k,v));
+      g.appendChild(sw);
+      const lbl = document.createElementNS(ns, 'text');
+      [['x',x+pad+16],['y',iy+11],['font-family','Jost,sans-serif'],['font-size',11],['fill', bw ? '#333' : '#444']].forEach(([k,v]) => lbl.setAttribute(k,v));
+      lbl.textContent = item.label;
+      g.appendChild(lbl);
+    });
+  }
+
+  return g;
+}
+
+async function _inlineImages(svgEl) {
+  const imgs = [...svgEl.querySelectorAll('image')];
+  await Promise.all(imgs.map(async el => {
+    const href = el.getAttribute('href') || el.getAttribute('xlink:href');
+    if (!href || href.startsWith('data:')) return;
+    try {
+      const resp = await fetch(href);
+      if (!resp.ok) return;
+      const blob = await resp.blob();
+      const b64 = await new Promise((res, rej) => {
+        const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob);
+      });
+      el.setAttribute('href', b64);
+      el.removeAttribute('xlink:href');
+    } catch(e) { /* leave href as absolute path fallback */ }
+  }));
+}
+
+function _fetchLogoGroup(ns, x, y, displayW, opacity) {
+  try {
+    const srcEl = document.getElementById('jwrg-logo-src');
+    if (!srcEl) return null;
+    const doc = new DOMParser().parseFromString(srcEl.textContent, 'image/svg+xml');
+    const srcSVG = doc.documentElement;
+    if (srcSVG.nodeName === 'parsererror') return null;
+    const nativeW = parseFloat(srcSVG.getAttribute('width') || '343.69');
+    const scale = displayW / nativeW;
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('transform', `translate(${x},${y}) scale(${scale})`);
+    g.setAttribute('opacity', String(opacity));
+    [...srcSVG.childNodes].forEach(node => g.appendChild(document.importNode(node, true)));
+    return g;
+  } catch(e) { return null; }
+}
+
+async function _buildExportSVG(bw) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const bgMode = exportBg;
+
+  // 8.5×11 landscape crop: trim 21 SVG units from top and bottom
+  const VB_X = -20, VB_Y = 1, VB_W = 1240, VB_H = 958;
+
+  const clone = document.getElementById('map-svg').cloneNode(true);
+  clone.setAttribute('viewBox', `${VB_X} ${VB_Y} ${VB_W} ${VB_H}`);
+  clone.setAttribute('width', String(VB_W));
+  clone.setAttribute('height', String(VB_H));
+  clone.removeAttribute('style');
+  clone.querySelectorAll('.lot.selected').forEach(el => el.classList.remove('selected'));
+
+  // Make all existing image hrefs absolute for blob-URL rendering
+  clone.querySelectorAll('image').forEach(el => {
+    const href = el.getAttribute('href') || el.getAttribute('xlink:href');
+    if (href && !href.startsWith('data:')) {
+      try { el.setAttribute('href', new URL(href, document.baseURI).href); el.removeAttribute('xlink:href'); } catch(e) {}
+    }
+  });
+  await _inlineImages(clone);
+
+  // Show background topo in exports if enabled; also bake in overlay if active
+  const showTopoBg = document.getElementById('exp-topo-bg')?.checked !== false;
+  const topoBg = clone.querySelector('#topo-bg');
+  if (topoBg) {
+    const liveBg = document.getElementById('topo-bg');
+    const liveBgOpacity = parseFloat(liveBg?.style.opacity) || parseFloat(liveBg?.getAttribute('opacity')) || 0.1;
+    if (showTopoBg) { topoBg.setAttribute('opacity', String(liveBgOpacity)); topoBg.style.opacity = ''; }
+    else { topoBg.setAttribute('opacity', '0'); topoBg.style.opacity = ''; }
+  }
+  const topoFills = clone.querySelector('#area-topo-fills');
+  if (topoFills) {
+    const liveFills = document.getElementById('area-topo-fills');
+    const liveFillsOpacity = parseFloat(liveFills?.style.opacity) || parseFloat(liveFills?.getAttribute('opacity')) || 0.2;
+    topoFills.setAttribute('opacity', String(liveFillsOpacity));
+    topoFills.style.opacity = '';
+  }
+  const topoOv = clone.querySelector('#topo-overlay');
+  if (topoOv) {
+    const cur = parseFloat(topoOv.style.opacity) || parseFloat(topoOv.getAttribute('opacity')) || 0;
+    if (cur > 0) { topoOv.setAttribute('opacity', String(cur)); topoOv.style.opacity = ''; }
+  }
+
+  // Inline JWRG logo as native SVG markup — reads from embedded data block, works on file://
+  const logoG = _fetchLogoGroup(ns, VB_X + VB_W - 138, VB_Y + VB_H - 75, 126, 0.18);
+  if (logoG) clone.appendChild(logoG);
+
+  const defs = clone.querySelector('defs');
+
+  // Add color-tint filter matching the browser watermark (#8a8274 / road-label color)
+  if (logoG) {
+    const tintFilt = document.createElementNS(ns, 'filter');
+    tintFilt.setAttribute('id', 'export-logo-tint');
+    tintFilt.setAttribute('color-interpolation-filters', 'sRGB');
+    const cm = document.createElementNS(ns, 'feColorMatrix');
+    cm.setAttribute('type', 'matrix');
+    cm.setAttribute('values', '0 0 0 0 0.5412  0 0 0 0 0.5098  0 0 0 0 0.4549  0 0 0 1 0');
+    tintFilt.appendChild(cm);
+    defs.appendChild(tintFilt);
+    logoG.setAttribute('filter', 'url(#export-logo-tint)');
+  }
+
+  // B&W: remap pattern tile colors for legible grayscale contrast
+  if (bw) {
+    [{ id:'pat-available', bg:'#f2f2f2', fg:'#9a9a9a' },
+     { id:'pat-sold',      bg:'#aaaaaa', fg:'#444444' },
+     { id:'pat-reserved',  bg:'#d8d8d8', fg:'#787878' }
+    ].forEach(({ id, bg: pbg, fg }) => {
+      const pat = clone.querySelector('#' + id);
+      if (!pat) return;
+      const r = pat.querySelector('rect');
+      if (r) { r.setAttribute('fill', pbg); r.setAttribute('fill-opacity', '1'); }
+      pat.querySelectorAll('circle, polygon').forEach(el => el.setAttribute('fill', fg));
+    });
+
+    // Hard drop-shadow filter for lot labels
+    const shadowFilt = document.createElementNS(ns, 'filter');
+    shadowFilt.setAttribute('id', 'export-label-shadow');
+    shadowFilt.setAttribute('x', '-5%'); shadowFilt.setAttribute('y', '-5%');
+    shadowFilt.setAttribute('width', '115%'); shadowFilt.setAttribute('height', '115%');
+    const drop = document.createElementNS(ns, 'feDropShadow');
+    [['dx','1.5'],['dy','1.5'],['stdDeviation','0'],['flood-color','#ffffff'],['flood-opacity','1']].forEach(([k,v]) => drop.setAttribute(k,v));
+    shadowFilt.appendChild(drop);
+    defs.appendChild(shadowFilt);
+  }
+
+  // Embed CSS — live map-styles.css + export-specific overrides
+  let css = await _getMapStylesCSS();
+  if (bw) css += '\n' + EXPORT_CSS_BW;
+  const styleEl = document.createElementNS(ns, 'style');
+  styleEl.textContent = css;
+  defs.appendChild(styleEl);
+
+  // Handle the background rect in the SVG source (uses class="st4", not a fill attribute)
+  const existingBg = clone.querySelector('rect.st4');
+  if (existingBg) {
+    if (bgMode === 'transparent') {
+      existingBg.remove();
+    } else {
+      // Inline style overrides the CSS class rule
+      existingBg.style.fill = bgMode === 'white' ? '#ffffff' : '#eae6dc';
+    }
+  }
+
+  // Builder legend (bottom-left)
+  const legendG = _buildExportLegend(ns, bw);
+  if (legendG) clone.appendChild(legendG);
+
+  // Title block: "PHASE ONE / TENNYSON" top-right
+  const titleG = document.createElementNS(ns, 'g');
+  const sub = document.createElementNS(ns, 'text');
+  [['x', 12],['y', VB_Y + 20],['text-anchor','start'],
+   ['font-family','Jost,sans-serif'],['font-size','9'],['font-weight','400'],
+   ['letter-spacing','4'],['fill','#8a9e72']].forEach(([k,v]) => sub.setAttribute(k,v));
+  sub.textContent = 'PHASE ONE';
+  titleG.appendChild(sub);
+  const title = document.createElementNS(ns, 'text');
+  [['x', 12],['y', VB_Y + 46],['text-anchor','start'],
+   ['font-family','Radley','serif'],['font-size','26'],['font-weight','700'],
+   ['letter-spacing','2'],['fill','#2c3e28']].forEach(([k,v]) => title.setAttribute(k,v));
+  title.textContent = 'TENNYSON';
+  titleG.appendChild(title);
+  clone.appendChild(titleG);
+
+  // Grayscale filter wrap for B&W (desaturates everything including builder dot colors)
+  if (bw) {
+    const filt = document.createElementNS(ns, 'filter');
+    [['id','export-bw'],['x','0'],['y','0'],['width','100%'],['height','100%'],
+     ['color-interpolation-filters','sRGB']].forEach(([k,v]) => filt.setAttribute(k,v));
+    const mat = document.createElementNS(ns, 'feColorMatrix');
+    mat.setAttribute('type','saturate'); mat.setAttribute('values','0');
+    filt.appendChild(mat);
+    defs.appendChild(filt);
+    const wrap = document.createElementNS(ns, 'g');
+    wrap.setAttribute('filter', 'url(#export-bw)');
+    [...clone.children].filter(c => c.tagName !== 'defs').forEach(c => wrap.appendChild(c));
+    clone.appendChild(wrap);
+  }
+  return new XMLSerializer().serializeToString(clone);
+}
+
+function _triggerDownload(url, name) {
+  const a = Object.assign(document.createElement('a'), {href: url, download: name, style: 'display:none'});
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+
+async function doSaveAs() {
+  const bw = document.getElementById('exp-bw').checked;
+  const btn = document.getElementById('exp-go-btn');
+  btn.disabled = true;
+  btn.textContent = 'Working\u2026';
+  try {
+    if (exportFmt === 'print') {
+      await _openPrintWindow(bw);
+      closeSaveAsModal();
+      return;
+    }
+    const svg = await _buildExportSVG(bw);
+    if (exportFmt === 'svg') {
+      _triggerDownload(URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml;charset=utf-8'})), 'preserve-west-map.svg');
+      closeSaveAsModal();
+      return;
+    }
+    // Raster
+    const w = Math.min(Math.max(parseInt(document.getElementById('exp-width').value) || 2048, 400), 4096);
+    const h = Math.round(w * 8.5 / 11); // 8.5×11 landscape
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (exportBg !== 'transparent') {
+      ctx.fillStyle = exportBg === 'white' ? '#ffffff' : '#eae6dc'; // #eae6dc = actual map bg
+      ctx.fillRect(0, 0, w, h);
+    }
+    const blobUrl = URL.createObjectURL(new Blob([svg], {type: 'image/svg+xml;charset=utf-8'}));
+    await new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => { ctx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(blobUrl); res(); };
+      img.onerror = e => { URL.revokeObjectURL(blobUrl); rej(e); };
+      img.src = blobUrl;
+    });
+    const mimes = {png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp'};
+    await new Promise(res => {
+      canvas.toBlob(b => {
+        _triggerDownload(URL.createObjectURL(b), `tennyson-map.${exportFmt === 'jpeg' ? 'jpg' : exportFmt}`);
+        res();
+      }, mimes[exportFmt], 0.92);
+    });
+    closeSaveAsModal();
+  } catch(e) {
+    console.error('Export failed:', e);
+    alert('Export failed \u2014 see browser console for details.');
+  } finally {
+    btn.disabled = false;
+    setExportFmt(exportFmt);
+  }
+}
+
+async function _openPrintWindow(bw) {
+  const svg = await _buildExportSVG(bw || false);
+  const win = window.open('', '_blank');
+  if (!win) { alert('Allow popups for this page to use the Print function.'); return; }
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Tennyson \u2014 Phase One</title><style>*{margin:0;padding:0;box-sizing:border-box}body{background:#f5f1eb}svg{display:block;width:100%;height:auto}@media print{@page{size:landscape;margin:.4in}html,body{height:100%}body{background:#fff}svg{width:100%;height:100%;max-height:100%}}</style></head><body>${svg}<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},500)});<\/script></body></html>`);
+  win.document.close();
+}
+</script>
+<script
+  src="https://office.jwrgnc.com/js/forms.js"
+  data-form-token="qMIoSY4ZKL1HgfQNPIHf90xBX0COBbXe"
+  data-target="#jwrg-form"
+></script>
+
+<!-- SVG filter for JWRG logo tint (#8a8274, matching road labels) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="logo-color-tint" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="0 0 0 0 0.5412  0 0 0 0 0.5098  0 0 0 0 0.4549  0 0 0 1 0"/>
+    </filter>
+  </defs>
+</svg>
+
+
+<script id="jwrg-logo-src" type="image/svg+xml"><?xml version="1.0" encoding="UTF-8"?><svg id="b" xmlns="http://www.w3.org/2000/svg" width="343.69" height="172.81" viewBox="0 0 343.69 172.81"><g id="c"><path d="M288.52,112.69c0-1.48-.86-2.81-2.45-2.81h-.43v5.51h.32c1.58,0,2.56-1.15,2.56-2.7Z" fill="#bd3528"/><path d="M207.36,51.57h-1.6v11.71c.45.06.96.06,1.41.06,3.65,0,5.44-2.5,5.44-5.95s-1.54-5.82-5.25-5.82Z" fill="#bd3528"/><path d="M56.21,110.03v5.72h.43c1.66,0,2.59-1.51,2.59-3.02,0-1.94-1.19-2.7-3.02-2.7Z" fill="#bd3528"/><path d="M0,0v172.81h343.69V0H0ZM336.69,165.81H7v-68.33h4v64.33h321.69v-64.33h4v68.33ZM7.88,86.96v-8.45c1.15,1.41,2.56,2.37,4.48,2.37,3.65,0,3.58-3.71,3.58-6.4v-29.57h8.45v30.01c0,2.3-.13,4.74-.9,6.98-1.41,4.1-5.12,6.4-9.34,6.4-2.18,0-4.35-.32-6.27-1.34ZM46.02,80.62c4.29,0,4.16-3.78,4.16-6.98v-28.73h8.45v31.81c0,2.43-.13,4.35-1.41,6.53-2.3,3.9-7.1,5.06-11.33,5.06-6.98,0-12.54-3.39-12.54-10.94v-32.45h8.45v28.35c0,3.2-.13,7.36,4.22,7.36ZM66.8,128.64h-7.02l-3.67-9.97.11,9.97h-6.48v-24.01h6.62c1.66,0,3.46.18,5,.83,2.88,1.22,4.32,4.18,4.32,7.2,0,2.81-1.12,4.82-3.71,6.01l4.82,9.97ZM84.87,79.6v8h-17.28v-42.69h8.45v34.69h8.83ZM84.33,113.77v5.44h-4.97v3.67h5.54v5.76h-12.02v-24.01h12.02v5.65h-5.54v3.49h4.97ZM95.92,104.63h7.92l5.08,24.01h-6.7l-.5-3.06h-4.36l-.54,3.06h-6.69l5.79-24.01ZM90.95,87.6v-42.69h8.45v42.69h-8.45ZM124.29,62.07v8.06h-7.49v9.6h8.64v7.87h-17.09v-42.69h16.96v7.94h-8.51v9.22h7.49ZM126.09,122.88v5.76h-11.34v-24.01h6.48v18.25h4.86ZM129.65,110.39v-5.76h13.61v5.76h-3.56v18.25h-6.48v-18.25h-3.56ZM222.15,87.6h-8.9l-7.49-19.65v19.65h-8.45v-42.69h9.15c3.14,0,6.59.26,9.28,2.05,3.39,2.24,5.06,6.4,5.06,10.37,0,4.86-1.92,8.32-6.08,10.88l7.42,19.39ZM225.48,128.64h-7.02l-3.67-9.97.11,9.97h-6.48v-24.01h6.62c1.66,0,3.46.18,5,.83,2.88,1.22,4.32,4.18,4.32,7.2,0,2.81-1.12,4.82-3.71,6.01l4.82,9.97ZM201.18,110.14l-6.3,2.3c-.11-1.04-.65-2.45-1.91-2.45-2.66,0-2.66,5.51-2.66,7.34,0,1.69-.04,5.94,2.45,5.94,1.8,0,2.27-2.02,2.27-3.46h-2.38v-5.04h9.03v.97c0,2.99-.18,6.48-1.58,9.18-1.44,2.74-4.14,4.14-7.16,4.14-6.95,0-9.25-6.37-9.25-12.31s2.27-12.56,9.25-12.56c4.03,0,6.7,2.38,8.24,5.94ZM182.66,87.6h-7.36l-5.63-25.41-6.21,25.41h-7.36l-8.64-42.69h8.64l4.54,25.41,5.57-25.41h6.66l5.57,25.63,4.22-25.63h8.83l-8.83,42.69ZM148.3,104.63h6.77l2.27,7.42,2.27-7.42h6.69l-5.54,13.86v10.15h-6.48v-10.15l-5.98-13.86ZM261.63,80.62c4.61,0,5.12-5.76,5.18-9.22h-5.38v-7.55h13.7c.06,1.09.06,2.18.06,3.26,0,3.01-.13,6.08-.77,9.02-1.41,6.59-5.7,12.16-12.93,12.16-11.52,0-15.17-12.42-15.17-21.89s3.2-22.14,15.17-22.14c6.53,0,10.75,4.1,12.54,10.11l-8.19,3.2c-.38-2.5-1.09-5.89-4.29-5.89-5.76,0-6.21,10.56-6.21,14.59s.19,14.33,6.27,14.33ZM263.71,122.99c1.66,0,1.66-1.62,1.66-2.84v-15.51h6.48v16.99c0,2.41-.54,4-2.41,5.58-1.55,1.33-3.42,1.87-5.44,1.87-2.2,0-4.43-.61-6.08-2.09-1.87-1.66-2.34-3.85-2.34-6.26v-16.09h6.48v15.51c0,1.22.04,2.84,1.66,2.84ZM248.85,116.4c0,5.62-2.27,12.67-9,12.67-2.56,0-4.93-1.26-6.55-3.2-2.09-2.52-2.7-6.3-2.7-9.47,0-5.65,2.63-12.2,9.21-12.2s9.03,6.62,9.03,12.2ZM238.34,87.6h-8.45v-42.69h8.45v42.69ZM300.1,60.72v-15.81h8.45v42.69h-8.45v-18.88h-8.51v18.88h-8.45v-42.69h8.45v15.81h8.51ZM285.42,104.63c1.8,0,3.67.18,5.33.9,2.92,1.3,4.32,4.18,4.32,7.27,0,5.83-3.92,8.46-9.43,7.96v7.88h-6.48v-24.01h6.26ZM314.18,52.72v-7.81h21.63v7.81h-6.59v34.88h-8.45v-34.88h-6.59ZM336.69,36.45h-4V11H11v25.45h-4V7h329.69v29.45Z" fill="#bd3528"/><path d="M239.78,110.25c-2.23,0-2.45,4.82-2.45,6.37s.14,6.37,2.38,6.37,2.41-4.79,2.41-6.33-.11-6.41-2.34-6.41Z" fill="#bd3528"/><polygon points="99.74 110.39 98.22 120.47 100.96 120.47 99.74 110.39" fill="#bd3528"/><path d="M214.9,110.03v5.72h.43c1.66,0,2.59-1.51,2.59-3.02,0-1.94-1.19-2.7-3.02-2.7Z" fill="#bd3528"/></g></svg></script>
+</body>
+</html>

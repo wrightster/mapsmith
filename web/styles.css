@@ -1,0 +1,237 @@
+:root {
+  --fg: #1f1f1f;
+  --bg: #f5f1eb;
+  --muted: #6b6b6b;
+  --border: #d4cfc4;
+  --accent: #3a4a2e;
+  --accent-bg: #ccd9b8;
+  --warn: #c97a30;
+  --error: #c44a3a;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+header {
+  background: var(--accent);
+  color: white;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+header h1 { font-size: 14px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin: 0; }
+nav { display: flex; gap: 2px; }
+nav button {
+  padding: 4px 10px; border: 0; background: transparent; color: rgba(255,255,255,0.7);
+  font: inherit; cursor: pointer; border-radius: 4px;
+}
+nav button:hover { background: rgba(255,255,255,0.1); color: white; }
+nav button.active { background: rgba(255,255,255,0.18); color: white; }
+
+#status { margin-left: auto; font-size: 11px; opacity: 0.8; }
+
+main {
+  display: grid;
+  grid-template-columns: 460px 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+#left-pane {
+  background: white;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 14px;
+}
+
+#right-pane {
+  background: #ddd6c8;
+  display: flex;
+}
+
+#preview {
+  flex: 1;
+  border: 0;
+  background: white;
+}
+
+.panel { display: flex; flex-direction: column; gap: 12px; }
+.panel[hidden] { display: none; }
+
+.field {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.field input, .field select, .field textarea {
+  font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: white;
+}
+
+button.btn {
+  padding: 6px 12px; border: 1px solid var(--border); background: white; cursor: pointer;
+  border-radius: 4px; font: inherit;
+}
+button.btn:hover { background: var(--accent-bg); }
+button.btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+button.btn.primary:hover { background: #28381f; }
+button.btn.danger { background: var(--error); color: white; border-color: var(--error); }
+
+.row { display: flex; gap: 8px; align-items: center; }
+.muted { color: var(--muted); }
+.empty { color: var(--muted); padding: 20px; text-align: center; font-style: italic; }
+
+table {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+th { text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: white; }
+td { padding: 4px 6px; border-bottom: 1px solid var(--border); }
+td input, td select { width: 100%; padding: 2px 4px; font: inherit; border: 1px solid transparent; border-radius: 2px; background: transparent; }
+td input:hover, td select:hover { border-color: var(--border); }
+td input:focus, td select:focus { border-color: var(--accent); outline: none; background: white; }
+
+.diff-table .added td { background: #e8f3e0; }
+.diff-table .modified td { background: #fbf2da; }
+.diff-table .removed td { background: #f7d8d2; }
+.diff-table .unchanged td { color: var(--muted); }
+
+.dropzone {
+  border: 2px dashed var(--border); border-radius: 6px; padding: 30px; text-align: center;
+  color: var(--muted); cursor: pointer;
+}
+.dropzone.drag { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+
+/* ── Shape canvas (right pane on Shapes tab) ─────────────── */
+#right-pane { position: relative; }
+#canvas-host {
+  position: absolute; inset: 0;
+  background: #faf7f1;
+  display: flex; align-items: stretch; justify-content: center;
+  overflow: hidden;
+}
+#canvas-host[hidden] { display: none; }
+.canvas-empty {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-style: italic;
+}
+#shape-canvas {
+  flex: 1; width: 100%; height: 100%;
+  user-select: none;
+  cursor: grab;
+}
+.shape-canvas-host.panning #shape-canvas { cursor: grabbing; }
+.shape-canvas-host.panning #shape-canvas [data-shape-id] { cursor: grabbing; }
+
+#shape-canvas .canvas-inactive {
+  fill: none;
+  stroke: #888;
+  stroke-width: 0.6;
+  opacity: 0.45;
+  cursor: pointer;
+  vector-effect: non-scaling-stroke;
+  transition: opacity 0.15s;
+}
+#shape-canvas .canvas-inactive:hover { opacity: 0.9; stroke: var(--accent); }
+
+/* ── Selected: bright orange glow + sharp orange outline ──── */
+#shape-canvas .canvas-selected {
+  filter: url(#canvas-select-glow);
+  stroke: #ff6a00 !important;
+  stroke-width: 2 !important;
+  vector-effect: non-scaling-stroke;
+  paint-order: stroke fill;
+}
+/* For shapes that are already strokes (roads, easements, streams),
+   the stroke override above shrinks them. Use a thicker stroke that
+   still reads as an outline at any width. */
+#shape-canvas .canvas-selected.road-fill,
+#shape-canvas .canvas-selected.road-edge,
+#shape-canvas .canvas-selected.stream-tob,
+#shape-canvas .canvas-selected.stream-buffer,
+#shape-canvas .canvas-selected.easement,
+#shape-canvas .canvas-selected.lot-boundary,
+#shape-canvas .canvas-selected.plat-line {
+  stroke: #ff6a00 !important;
+  stroke-width: 4 !important;
+}
+
+/* Active shapes inherit runtime classes (.lot, .road-fill, etc.) injected via #runtime-css */
+#shape-canvas [data-shape-id] { cursor: pointer; }
+#shape-canvas .lot { cursor: pointer; }
+
+/* ── Reset-view button overlay ───────────────────────────── */
+.canvas-reset {
+  position: absolute; top: 12px; right: 12px;
+  padding: 4px 10px;
+  background: rgba(255,255,255,0.92);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit; font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+}
+.canvas-reset:hover { background: var(--accent-bg); border-color: var(--accent); }
+
+/* ── Bulk-edit panel ─────────────────────────────────────── */
+.bulk-edit {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.bulk-edit.empty {
+  background: #efeae0;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  text-align: center;
+  padding: 20px;
+}
+.bulk-header { display: flex; justify-content: space-between; align-items: center; }
+.shape-meta {
+  font-size: 11px; padding-top: 6px; border-top: 1px dashed var(--border);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.shape-meta code { background: rgba(255,255,255,0.5); padding: 1px 4px; border-radius: 2px; }
+
+/* ── Theme panel grids ───────────────────────────────────── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.grid-2 input[type=color] { padding: 0; height: 32px; border: 1px solid var(--border); border-radius: 4px; background: white; }
+
+/* ── Layer-mapping table (DXF/SVG import) ────────────────── */
+.layer-map td:first-child code { font-size: 11px; }
+.layer-map td { vertical-align: middle; }
+.layer-map select { padding: 2px 4px; font: inherit; }
+
+/* ── Shape list ──────────────────────────────────────────── */
+.filter-input { width: 100%; padding: 4px 6px; margin: 4px 0; border: 1px solid var(--border); border-radius: 3px; font: inherit; }
+.shape-list tbody tr { cursor: pointer; }
+.shape-list tbody tr:hover td { background: #f7f3ea; }
+.shape-list tbody tr.selected td { background: var(--accent-bg); font-weight: 500; }
+.shape-list tbody tr.inactive td { color: var(--muted); }
+
+.path-button {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: white; cursor: pointer;
+  font: inherit; text-align: left;
+}
+.path-button:hover { background: var(--accent-bg); border-color: var(--accent); }
+.path-button:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+.path-button .folder-icon { font-size: 16px; flex-shrink: 0; }
+.path-button .path-text {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--fg);
+  direction: rtl;  /* Show end of path when truncated */
+  text-align: left;
+  flex: 1; min-width: 0;
+}
+
+.divider { border-top: 1px solid var(--border); margin: 8px 0; }

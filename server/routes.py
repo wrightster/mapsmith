@@ -1,0 +1,521 @@
+"""
+HTTP routes for the Mapsmith server.
+
+Each route is a function `(handler, **path_params) -> None` that reads
+self.path/headers/body and writes the response. The dispatch is wired up in
+mapsmith_server.py.
+
+Project ids are URL-safe slugs derived from the project root path; the
+ProjectRegistry maps id ↔ Path on disk and persists between requests in memory.
+"""
+from __future__ import annotations
+
+import dataclasses as dc
+import hashlib
+import json
+import queue
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from server.importers import dxf as dxf_importer
+from server.importers import oda
+from server.importers import svg_clean
+from server.pipeline import infer, publish, render
+from server.pubsub import Hub
+from server.schema import csv_io
+from server.schema.mapsmith_schema import (
+    Builder,
+    ImportRule,
+    Lot,
+    Project,
+    Shape,
+    ViewBox,
+    load as load_project,
+    save as save_project,
+)
+
+import os as _os
+
+
+def _sse_heartbeat_secs() -> float:
+    """Read fresh on each /events connection so tests can shorten via env var."""
+    return float(_os.environ.get("MAPSMITH_SSE_HEARTBEAT", "15"))
+
+
+class ProjectRegistry:
+    """In-memory map of project_id → root path. Single-process, single-user."""
+
+    def __init__(self, workspace_root: Path):
+        self.workspace_root = workspace_root
+        self._by_id: dict[str, Path] = {}
+
+    def register(self, root: Path) -> str:
+        root = root.resolve()
+        pid = self._id_for(root)
+        self._by_id[pid] = root
+        return pid
+
+    def path(self, pid: str) -> Path | None:
+        return self._by_id.get(pid)
+
+    def list(self) -> list[dict[str, Any]]:
+        out = []
+        for pid, root in self._by_id.items():
+            out.append({"id": pid, "root": str(root), "name": root.name})
+        return out
+
+    @staticmethod
+    def _id_for(root: Path) -> str:
+        return hashlib.sha1(str(root).encode()).hexdigest()[:12]
+
+
+# ──────────────────────────────────────────────────────────────────
+# Route handlers
+# ──────────────────────────────────────────────────────────────────
+
+
+def list_projects(h, registry: ProjectRegistry) -> None:
+    h.send_json(200, {"projects": registry.list()})
+
+
+def suggest_path(h, registry: ProjectRegistry) -> None:
+    """Default path = next non-existing 'new-project[-N]' under the workspace."""
+    workspace = registry.workspace_root
+    candidate = workspace / "new-project"
+    i = 1
+    while candidate.exists():
+        candidate = workspace / f"new-project-{i}"
+        i += 1
+    h.send_json(200, {"path": str(candidate)})
+
+
+def pick_folder(h, registry: ProjectRegistry) -> None:
+    """Open the OS native folder picker, return the chosen path.
+
+    macOS only (uses osascript). Body: {default_path?: str}. The picker opens
+    at default_path if it exists, otherwise at the nearest existing parent.
+    Returns {path} on choose, {cancelled: true} on cancel, 503 elsewhere.
+    """
+    if sys.platform != "darwin":
+        h.send_json(503, {"error": "folder picker only implemented on macOS"})
+        return
+    body = h.read_json() if int(h.headers.get("Content-Length", 0)) > 0 else {}
+    default_path = body.get("default_path") or str(registry.workspace_root)
+
+    # osascript's `default location` requires an existing folder
+    p = Path(default_path).expanduser()
+    while not p.exists() and p != p.parent:
+        p = p.parent
+
+    prompt = body.get("prompt") or "Choose project folder"
+    # Escape for AppleScript string literal
+    prompt_esc = prompt.replace("\\", "\\\\").replace('"', '\\"')
+    location_esc = str(p).replace("\\", "\\\\").replace('"', '\\"')
+    script = (
+        f'POSIX path of (choose folder with prompt "{prompt_esc}" '
+        f'default location POSIX file "{location_esc}")'
+    )
+    try:
+        result = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True, text=True, timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        h.send_json(504, {"error": "picker timeout"})
+        return
+    if result.returncode != 0:
+        # User cancelled (-128) or another osascript error
+        h.send_json(200, {"cancelled": True, "stderr": result.stderr.strip()})
+        return
+    chosen = result.stdout.strip().rstrip("/")
+    h.send_json(200, {"path": chosen})
+
+
+def reveal_in_finder(h, registry: ProjectRegistry) -> None:
+    """Open Finder at a path. Body: {path: str}. macOS only."""
+    if sys.platform != "darwin":
+        h.send_json(503, {"error": "reveal only implemented on macOS"})
+        return
+    body = h.read_json()
+    raw = body.get("path", "")
+    if not raw:
+        h.send_json(400, {"error": "missing 'path'"})
+        return
+    p = Path(raw).expanduser()
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    subprocess.run(["open", str(p)], check=False)
+    h.send_json(200, {"opened": str(p)})
+
+
+def open_or_create_project(h, registry: ProjectRegistry, runtime_dir: Path) -> None:
+    """POST /api/projects  body: {path, mode?: 'open'|'create', name?}"""
+    body = h.read_json()
+    raw_path = body.get("path")
+    if not raw_path:
+        h.send_json(400, {"error": "missing 'path'"})
+        return
+    path = Path(raw_path).expanduser().resolve()
+    mode = body.get("mode", "open")
+
+    # Confine to the maps workspace per the v1 non-goal.
+    workspace = registry.workspace_root
+    if not _path_under(path, workspace):
+        h.send_json(400, {"error": f"path must be inside {workspace}"})
+        return
+
+    if mode == "create":
+        name = body.get("name") or path.name
+        path.mkdir(parents=True, exist_ok=True)
+        ms_path = path / "mapsmith.json"
+        if ms_path.exists():
+            h.send_json(409, {"error": "mapsmith.json already exists; open instead"})
+            return
+        project = Project(
+            name=name,
+            display_name=body.get("display_name", name),
+            short_name=body.get("short_name", name),
+        )
+        save_project(project, ms_path)
+    else:
+        ms_path = path / "mapsmith.json"
+        if ms_path.exists():
+            project = load_project(ms_path)
+        else:
+            try:
+                project = infer.infer(path)
+            except FileNotFoundError as e:
+                h.send_json(404, {"error": str(e)})
+                return
+            save_project(project, ms_path)
+
+    pid = registry.register(path)
+    h.send_json(200, {"id": pid, "root": str(path), "project": project.to_json()})
+
+
+def get_project(h, registry: ProjectRegistry, pid: str) -> None:
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    project = load_project(root / "mapsmith.json")
+    h.send_json(200, project.to_json())
+
+
+def put_project(h, registry: ProjectRegistry, pid: str, hub: Hub) -> None:
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    project = Project.from_json(body)
+    save_project(project, root / "mapsmith.json")
+    hub.publish(pid, "updated", {"at": datetime.now(timezone.utc).isoformat()})
+    h.send_json(200, {"ok": True})
+
+
+def import_source(h, registry: ProjectRegistry, pid: str) -> None:
+    """POST /api/projects/{id}/import
+
+    Body:
+        {kind: 'svg'|'dxf', filename, content: <utf-8 text>}
+        {kind: 'dxf'|'dwg', filename, content_b64: <base64 bytes>}
+
+    Returns: { viewBox, candidates, layers } — `layers` is the deduped list of
+    DXF/DWG source layers seen, used to drive the layer→class mapping UI.
+    Existing import_rules in the project are pre-applied to candidates.
+    """
+    import base64
+
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    kind = (body.get("kind") or "svg").lower()
+    fname = body.get("filename") or f"upload.{kind}"
+
+    # Resolve content as bytes (or text for SVG)
+    raw_bytes: bytes
+    raw_text: str | None = None
+    if "content_b64" in body and body["content_b64"]:
+        raw_bytes = base64.b64decode(body["content_b64"])
+    elif "content" in body and body["content"]:
+        raw_text = body["content"]
+        raw_bytes = raw_text.encode("utf-8")
+    else:
+        h.send_json(400, {"error": "missing content (or content_b64)"})
+        return
+
+    # Cache the raw upload
+    cache_dir = root / ".mapsmith" / "imports" / "raw"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / fname).write_bytes(raw_bytes)
+
+    # Load project to apply import_rules
+    project = load_project(root / "mapsmith.json")
+
+    if kind == "svg":
+        text = raw_text or raw_bytes.decode("utf-8", errors="replace")
+        result = svg_clean.parse_candidates(text)
+    elif kind == "dxf":
+        result = dxf_importer.parse_dxf_bytes(raw_bytes)
+        dxf_importer.apply_import_rules(result.candidates, project.import_rules)
+    elif kind == "dwg":
+        try:
+            dxf_bytes = oda.dwg_to_dxf(raw_bytes)
+        except oda.ODAUnavailable as e:
+            h.send_json(422, {
+                "error": str(e),
+                "code": "oda_missing",
+                "hint": "Install ODA File Converter (free), or upload a DXF instead.",
+            })
+            return
+        # Cache the converted DXF
+        conv_dir = root / ".mapsmith" / "imports" / "converted"
+        conv_dir.mkdir(parents=True, exist_ok=True)
+        (conv_dir / (Path(fname).stem + ".dxf")).write_bytes(dxf_bytes)
+        result = dxf_importer.parse_dxf_bytes(dxf_bytes)
+        dxf_importer.apply_import_rules(result.candidates, project.import_rules)
+    else:
+        h.send_json(415, {"error": f"unsupported kind {kind!r}"})
+        return
+
+    layers = sorted({c.source_layer for c in result.candidates if c.source_layer})
+    candidates = [_candidate_to_dict(c) for c in result.candidates]
+
+    h.send_json(200, {
+        "viewBox": dc.asdict(result.viewBox) if result.viewBox else None,
+        "candidates": candidates,
+        "layers": layers,
+    })
+
+
+def update_import_rules(h, registry: ProjectRegistry, pid: str) -> None:
+    """POST /api/projects/{id}/import-rules — body: {rules: [{match, assign}, ...]}
+
+    Replaces the project's import_rules wholesale and saves. Used by the SPA when
+    the user finalizes a layer→class mapping and wants it remembered for future imports.
+    """
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    rules = body.get("rules") or []
+    project = load_project(root / "mapsmith.json")
+    project.import_rules = [ImportRule(match=r.get("match", {}), assign=r.get("assign", {})) for r in rules]
+    save_project(project, root / "mapsmith.json")
+    h.send_json(200, {"ok": True, "rules": [dc.asdict(r) for r in project.import_rules]})
+
+
+def derived(h, registry: ProjectRegistry, pid: str, runtime_dir: Path, kind: str) -> None:
+    """GET /api/projects/{id}/derived/{kind}  where kind in svg|csv|css|html"""
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    project = load_project(root / "mapsmith.json")
+    runtime_html = (runtime_dir / "index.html").read_text(encoding="utf-8")
+    runtime_css = (runtime_dir / "map-styles.css").read_text(encoding="utf-8")
+    derived = render.render(project, runtime_html, runtime_css)
+    if kind == "svg":
+        h.send_bytes(200, derived.svg, "image/svg+xml; charset=utf-8")
+    elif kind == "csv":
+        h.send_bytes(200, derived.csv.encode("utf-8"), "text/csv; charset=utf-8")
+    elif kind == "css":
+        h.send_bytes(200, derived.css.encode("utf-8"), "text/css; charset=utf-8")
+    elif kind == "html":
+        h.send_bytes(200, derived.html.encode("utf-8"), "text/html; charset=utf-8")
+    else:
+        h.send_json(400, {"error": f"unknown kind {kind!r}"})
+
+
+def preview(h, registry: ProjectRegistry, pid: str, runtime_dir: Path, rel: str) -> None:
+    """GET /api/projects/{id}/preview/...
+
+    Serves a single-origin preview of the runtime. Routing:
+      - "" or "index.html" → derived html
+      - "{name}-map.svg" → derived svg
+      - "{name}-lots.csv" → derived csv
+      - "map-styles.css" → derived css
+      - anything else → look up in <project>/public/, then runtime/
+    """
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    project = load_project(root / "mapsmith.json")
+    runtime_html = (runtime_dir / "index.html").read_text(encoding="utf-8")
+    runtime_css = (runtime_dir / "map-styles.css").read_text(encoding="utf-8")
+
+    if rel in ("", "/", "index.html"):
+        d = render.render(project, runtime_html, runtime_css)
+        h.send_bytes(200, d.html.encode("utf-8"), "text/html; charset=utf-8")
+        return
+    if rel == f"{project.name}-map.svg":
+        d = render.render(project, runtime_html, runtime_css)
+        h.send_bytes(200, d.svg, "image/svg+xml; charset=utf-8")
+        return
+    if rel == f"{project.name}-lots.csv":
+        d = render.render(project, runtime_html, runtime_css)
+        h.send_bytes(200, d.csv.encode("utf-8"), "text/csv; charset=utf-8")
+        return
+    if rel == "map-styles.css":
+        d = render.render(project, runtime_html, runtime_css)
+        h.send_bytes(200, d.css.encode("utf-8"), "text/css; charset=utf-8")
+        return
+
+    # Static asset fallback: project/public/, then runtime/
+    safe = _safe_relpath(rel)
+    if safe is None:
+        h.send_json(400, {"error": "bad path"})
+        return
+    for base in [root / project.target_layout, runtime_dir]:
+        candidate = base / safe
+        if candidate.is_file():
+            h.send_bytes(200, candidate.read_bytes(), _guess_ctype(candidate.name))
+            return
+    h.send_json(404, {"error": f"not found: {rel}"})
+
+
+def publish_stage(h, registry: ProjectRegistry, pid: str, runtime_dir: Path) -> None:
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    project = load_project(root / "mapsmith.json")
+    staged = publish.stage(project, root, runtime_dir)
+    h.send_json(200, {
+        "project_root": staged.project_root,
+        "staging_dir": staged.staging_dir,
+        "target_dir": staged.target_dir,
+        "files": [dc.asdict(f) for f in staged.files],
+    })
+
+
+def publish_commit(h, registry: ProjectRegistry, pid: str, runtime_dir: Path, hub: Hub) -> None:
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    project = load_project(root / "mapsmith.json")
+    staged = publish.stage(project, root, runtime_dir)
+    last = publish.commit(project, root, staged)
+    project.last_publish = last
+    save_project(project, root / "mapsmith.json")
+    hub.publish(pid, "published", {"at": last.at, "target_dir": last.target_dir})
+    h.send_json(200, dc.asdict(last))
+
+
+# ──────────────────────────────────────────────────────────────────
+# Server-Sent Events
+# ──────────────────────────────────────────────────────────────────
+
+def events(h, registry: ProjectRegistry, hub: Hub, pid: str) -> None:
+    """GET /api/projects/{id}/events — text/event-stream of project changes.
+
+    Frames:
+      event: hello   — initial frame on connect, payload {pid, subs}
+      event: updated — fired after PUT /api/projects/{id}
+      event: published — fired after POST /api/projects/{id}/publish/commit
+      :hb            — comment-line heartbeat every SSE_HEARTBEAT_SECS
+
+    Runs in its own thread (ThreadingHTTPServer). Closes cleanly on client
+    disconnect (BrokenPipeError) without poisoning the dispatcher.
+    """
+    if not registry.path(pid):
+        h.send_json(404, {"error": "unknown project id"})
+        return
+
+    h.send_response(200)
+    h.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    h.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+    h.send_header("Connection", "keep-alive")
+    # Disable proxy buffering (nginx, etc.) — harmless on local dev.
+    h.send_header("X-Accel-Buffering", "no")
+    h.end_headers()
+
+    q = hub.subscribe(pid)
+    hb = _sse_heartbeat_secs()
+    try:
+        _sse_send(h, "hello", {"pid": pid, "subs": hub.subscriber_count(pid)})
+        while True:
+            try:
+                evt = q.get(timeout=hb)
+            except queue.Empty:
+                h.wfile.write(b": hb\n\n")
+                h.wfile.flush()
+                continue
+            _sse_send(h, evt.name, evt.data)
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+        pass
+    finally:
+        hub.unsubscribe(pid, q)
+
+
+def _sse_send(h, name: str, data: Any) -> None:
+    payload = "" if data is None else json.dumps(data, separators=(",", ":"))
+    chunk = f"event: {name}\ndata: {payload}\n\n".encode("utf-8")
+    h.wfile.write(chunk)
+    h.wfile.flush()
+
+
+# ──────────────────────────────────────────────────────────────────
+# Helpers
+# ──────────────────────────────────────────────────────────────────
+
+def _candidate_to_dict(c) -> dict[str, Any]:
+    return {
+        "id": c.id,
+        "source_id": c.source_id,
+        "source_class": c.source_class,
+        "source_layer": c.source_layer,
+        "type": c.type,
+        "geometry": c.geometry,
+        "bbox": list(c.bbox) if c.bbox else None,
+        "centroid": list(c.centroid) if c.centroid else None,
+        "inferred_class": c.inferred_class,
+        "inferred_lot_id": c.inferred_lot_id,
+        "text": c.text,
+    }
+
+
+def _path_under(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _safe_relpath(rel: str) -> Path | None:
+    rel = rel.lstrip("/")
+    if ".." in Path(rel).parts:
+        return None
+    return Path(rel)
+
+
+_CTYPES = {
+    ".svg": "image/svg+xml; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".csv": "text/csv; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+def _guess_ctype(name: str) -> str:
+    for ext, ctype in _CTYPES.items():
+        if name.endswith(ext):
+            return ctype
+    return "application/octet-stream"

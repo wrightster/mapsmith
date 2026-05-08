@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+.vite/
+.DS_Store
+*.egg-info/
+.pytest_cache/
+.mapsmith/
+.claude/settings.local.json

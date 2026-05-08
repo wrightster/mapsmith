@@ -1,0 +1,2 @@
+copied from /Users/mw/Projects/github/maps/preserve-west-map/public @ 4f0993417763c20dec1a3df4a847f1d9b530f733
+After this migration, edit runtime/ files directly; `mapsmith publish` flows them out.
