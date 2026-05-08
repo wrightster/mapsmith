@@ -49,6 +49,7 @@ class Assets:
     topo_svg: str | None = None
     logo_svg: str | None = None
     plat_png: str | None = None
+    h1_svg: str | None = None  # SVG used for the runtime header H1
 
 
 @dataclass

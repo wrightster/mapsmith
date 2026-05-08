@@ -163,9 +163,29 @@ export const api = {
 
   suggestPath: () => request<{ path: string }>("GET", "/api/suggest-path"),
 
+  getSettings: () =>
+    request<{ projects_dir: string }>("GET", "/api/settings"),
+
+  putSettings: (settings: { projects_dir?: string }) =>
+    request<{ projects_dir: string }>("PUT", "/api/settings", settings),
+
+  listRecentProjects: () =>
+    request<{
+      projects_dir: string;
+      projects: { path: string; name: string; display_name: string; mtime: number }[];
+    }>("GET", "/api/recent-projects"),
+
+  slugify: (name: string) =>
+    request<{ slug: string }>("POST", "/api/slugify", { name }),
+
   pickFolder: (default_path?: string, prompt?: string) =>
     request<{ path?: string; cancelled?: boolean }>(
       "POST", "/api/pick-folder", { default_path, prompt }
+    ),
+
+  pickFile: (default_path?: string, prompt?: string, of_type?: string[]) =>
+    request<{ path?: string; cancelled?: boolean }>(
+      "POST", "/api/pick-file", { default_path, prompt, of_type }
     ),
 
   revealInFinder: (path: string) =>

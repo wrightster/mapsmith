@@ -21,9 +21,22 @@ export function renderThemePanel(host: HTMLElement) {
     const ov = store.project.overlays || {};
     const plat = (ov.plat?.matrix ?? [1, 0, 0, 1, 0, 0]) as number[];
     const topo = (ov.topo?.matrix ?? [1, 0, 0, 1, 0, 0]) as number[];
+    const h1Svg = store.project.assets?.h1_svg ?? "";
 
     host.innerHTML = `
       <h2>Theme &amp; overlays</h2>
+
+      <h3>Header</h3>
+      <div class="field">
+        <label>H1 logo (SVG) <span class="muted">used for the runtime header title</span></label>
+        <button id="btn-pick-h1" class="path-button" type="button">
+          <span class="folder-icon">🖼️</span>
+          <span class="path-text">${h1Svg ? escapeAttr(h1Svg) : "(none — click to choose an SVG)"}</span>
+        </button>
+        <div class="row" style="margin-top: 4px;">
+          <button class="btn" id="btn-clear-h1" type="button" ${h1Svg ? "" : "disabled"}>Clear</button>
+        </div>
+      </div>
 
       <h3>CSS variables</h3>
       <div class="grid-2">
@@ -103,6 +116,32 @@ export function renderThemePanel(host: HTMLElement) {
       });
     });
 
+    host.querySelector("#btn-pick-h1")?.addEventListener("click", async () => {
+      try {
+        const r = await api.pickFile(
+          store.project!.assets?.h1_svg || undefined,
+          "Choose H1 logo (SVG)",
+          ["public.svg-image"],
+        );
+        if (r.cancelled || !r.path) return;
+        ensureAssets().h1_svg = r.path;
+        store.markDirty();
+        scheduleSave();
+        paint();
+      } catch (e: any) {
+        alert(`pick failed: ${e.message}`);
+      }
+    });
+
+    host.querySelector("#btn-clear-h1")?.addEventListener("click", () => {
+      const a = ensureAssets();
+      if (!a.h1_svg) return;
+      a.h1_svg = null;
+      store.markDirty();
+      scheduleSave();
+      paint();
+    });
+
     host.querySelector("#btn-reset-plat")?.addEventListener("click", () => {
       ensureMatrix("plat").splice(0, 6, 1, 0, 0, 1, 0, 0);
       store.markDirty();
@@ -122,6 +161,12 @@ export function renderThemePanel(host: HTMLElement) {
     if (!p.theme) p.theme = { css_vars: {} };
     if (!p.theme.css_vars) p.theme.css_vars = {};
     return p.theme;
+  }
+
+  function ensureAssets(): { h1_svg?: string | null; [k: string]: any } {
+    const p = store.project!;
+    if (!p.assets) p.assets = {};
+    return p.assets;
   }
 
   function ensureMatrix(kind: "plat" | "topo"): number[] {

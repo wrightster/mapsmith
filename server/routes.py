@@ -14,7 +14,7 @@ import dataclasses as dc
 import hashlib
 import json
 import queue
-import shutil
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -46,12 +46,45 @@ def _sse_heartbeat_secs() -> float:
     return float(_os.environ.get("MAPSMITH_SSE_HEARTBEAT", "15"))
 
 
+SETTINGS_PATH = Path.home() / ".mapsmith" / "settings.json"
+DEFAULT_PROJECTS_DIRNAME = "Mapsmith Projects"
+
+
+def _load_settings() -> dict[str, Any]:
+    if not SETTINGS_PATH.exists():
+        return {}
+    try:
+        return json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_settings(data: dict[str, Any]) -> None:
+    SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _slugify(s: str) -> str:
+    return _SLUG_RE.sub("-", s.lower()).strip("-")
+
+
 class ProjectRegistry:
     """In-memory map of project_id → root path. Single-process, single-user."""
 
     def __init__(self, workspace_root: Path):
         self.workspace_root = workspace_root
         self._by_id: dict[str, Path] = {}
+
+    def projects_dir(self) -> Path:
+        """Resolve the configured projects directory, falling back to the default."""
+        s = _load_settings()
+        raw = s.get("projects_dir")
+        if raw:
+            return Path(raw).expanduser()
+        return self.workspace_root / DEFAULT_PROJECTS_DIRNAME
 
     def register(self, root: Path) -> str:
         root = root.resolve()
@@ -83,14 +116,79 @@ def list_projects(h, registry: ProjectRegistry) -> None:
 
 
 def suggest_path(h, registry: ProjectRegistry) -> None:
-    """Default path = next non-existing 'new-project[-N]' under the workspace."""
-    workspace = registry.workspace_root
-    candidate = workspace / "new-project"
+    """Default path = next non-existing 'new-project[-N]' under the projects dir."""
+    base = registry.projects_dir()
+    candidate = base / "new-project"
     i = 1
     while candidate.exists():
-        candidate = workspace / f"new-project-{i}"
+        candidate = base / f"new-project-{i}"
         i += 1
     h.send_json(200, {"path": str(candidate)})
+
+
+def get_settings(h, registry: ProjectRegistry) -> None:
+    """GET /api/settings — returns persisted settings, filling in defaults."""
+    s = _load_settings()
+    s["projects_dir"] = str(registry.projects_dir())
+    h.send_json(200, s)
+
+
+def put_settings(h, registry: ProjectRegistry) -> None:
+    """PUT /api/settings — body: {projects_dir?: str}. Creates the dir if missing."""
+    body = h.read_json()
+    s = _load_settings()
+    if "projects_dir" in body:
+        raw = (body.get("projects_dir") or "").strip()
+        if not raw:
+            h.send_json(400, {"error": "projects_dir cannot be empty"})
+            return
+        p = Path(raw).expanduser().resolve()
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            h.send_json(400, {"error": f"could not create directory: {e}"})
+            return
+        s["projects_dir"] = str(p)
+    _save_settings(s)
+    h.send_json(200, {"projects_dir": str(registry.projects_dir())})
+
+
+def list_recent_projects(h, registry: ProjectRegistry) -> None:
+    """GET /api/recent-projects — five most-recently-modified projects in projects_dir.
+
+    A project is any subdirectory containing `mapsmith.json`. Each entry returns
+    {path, name, display_name, mtime}. Missing/unreadable directories return [].
+    """
+    base = registry.projects_dir()
+    out: list[dict[str, Any]] = []
+    if base.is_dir():
+        for child in base.iterdir():
+            if not child.is_dir():
+                continue
+            ms = child / "mapsmith.json"
+            if not ms.is_file():
+                continue
+            try:
+                data = json.loads(ms.read_text(encoding="utf-8"))
+                display = data.get("display_name") or data.get("name") or child.name
+                name = data.get("name") or child.name
+            except (OSError, ValueError):
+                display = child.name
+                name = child.name
+            out.append({
+                "path": str(child),
+                "name": name,
+                "display_name": display,
+                "mtime": ms.stat().st_mtime,
+            })
+    out.sort(key=lambda r: r["mtime"], reverse=True)
+    h.send_json(200, {"projects_dir": str(base), "projects": out[:5]})
+
+
+def slugify_name(h, registry: ProjectRegistry) -> None:
+    """POST /api/slugify — body: {name}. Returns {slug}. Used by the create form."""
+    body = h.read_json()
+    h.send_json(200, {"slug": _slugify(body.get("name", ""))})
 
 
 def pick_folder(h, registry: ProjectRegistry) -> None:
@@ -135,6 +233,48 @@ def pick_folder(h, registry: ProjectRegistry) -> None:
     h.send_json(200, {"path": chosen})
 
 
+def pick_file(h, registry: ProjectRegistry) -> None:
+    """POST /api/pick-file — body: {default_path?, prompt?, of_type?: [str]}.
+
+    macOS only. of_type is a list of UTI hints (e.g. "public.svg-image"); when
+    omitted, any file is accepted. Returns {path} or {cancelled: true}.
+    """
+    if sys.platform != "darwin":
+        h.send_json(503, {"error": "file picker only implemented on macOS"})
+        return
+    body = h.read_json() if int(h.headers.get("Content-Length", 0)) > 0 else {}
+    default_path = body.get("default_path") or str(registry.projects_dir())
+    of_type = body.get("of_type") or []
+
+    p = Path(default_path).expanduser()
+    while not p.exists() and p != p.parent:
+        p = p.parent
+
+    prompt = body.get("prompt") or "Choose file"
+    prompt_esc = prompt.replace("\\", "\\\\").replace('"', '\\"')
+    location_esc = str(p).replace("\\", "\\\\").replace('"', '\\"')
+    type_clause = ""
+    if of_type:
+        items = ", ".join(f'"{t}"' for t in of_type)
+        type_clause = f' of type {{{items}}}'
+    script = (
+        f'POSIX path of (choose file with prompt "{prompt_esc}"'
+        f'{type_clause} default location POSIX file "{location_esc}")'
+    )
+    try:
+        result = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True, text=True, timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        h.send_json(504, {"error": "picker timeout"})
+        return
+    if result.returncode != 0:
+        h.send_json(200, {"cancelled": True, "stderr": result.stderr.strip()})
+        return
+    h.send_json(200, {"path": result.stdout.strip()})
+
+
 def reveal_in_finder(h, registry: ProjectRegistry) -> None:
     """Open Finder at a path. Body: {path: str}. macOS only."""
     if sys.platform != "darwin":
@@ -162,10 +302,12 @@ def open_or_create_project(h, registry: ProjectRegistry, runtime_dir: Path) -> N
     path = Path(raw_path).expanduser().resolve()
     mode = body.get("mode", "open")
 
-    # Confine to the maps workspace per the v1 non-goal.
+    # Confine to the configured projects directory (or the legacy workspace root,
+    # to keep existing projects under /maps/preserve-west-map etc. openable).
     workspace = registry.workspace_root
-    if not _path_under(path, workspace):
-        h.send_json(400, {"error": f"path must be inside {workspace}"})
+    projects_dir = registry.projects_dir()
+    if not (_path_under(path, projects_dir) or _path_under(path, workspace)):
+        h.send_json(400, {"error": f"path must be inside {projects_dir}"})
         return
 
     if mode == "create":

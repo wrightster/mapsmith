@@ -48,6 +48,8 @@ main {
   border-right: 1px solid var(--border);
   overflow-y: auto;
   padding: 14px;
+  display: flex;
+  flex-direction: column;
 }
 
 #right-pane {
@@ -61,7 +63,7 @@ main {
   background: white;
 }
 
-.panel { display: flex; flex-direction: column; gap: 12px; }
+.panel { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
 .panel[hidden] { display: none; }
 
 .field {
@@ -235,3 +237,40 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
 }
 
 .divider { border-top: 1px solid var(--border); margin: 8px 0; }
+
+/* ── Recent-projects list (Project panel) ─────────────────── */
+.recent-list {
+  list-style: none; margin: 0; padding: 0;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: white;
+  max-height: 220px; overflow-y: auto;
+}
+.recent-list .recent-empty {
+  padding: 12px; text-align: center; font-style: italic;
+}
+.recent-list .recent-item {
+  padding: 8px 12px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.recent-list .recent-item:last-child { border-bottom: 0; }
+.recent-list .recent-item:hover { background: #f7f3ea; }
+.recent-list .recent-item.selected { background: var(--accent-bg); }
+.recent-list .recent-name { font-weight: 500; }
+.recent-list .recent-meta {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 11px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.slug-preview {
+  font-family: 'SF Mono', Menlo, monospace; font-size: 11px;
+  margin-top: 2px;
+}
+.panel-footer {
+  margin-top: auto; padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex; justify-content: flex-end;
+}
+button.btn:disabled {
+  opacity: 0.5; cursor: not-allowed; background: white;
+}
+button.btn.primary:disabled { background: var(--accent); }
