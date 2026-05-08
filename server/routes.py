@@ -401,11 +401,22 @@ def import_source(h, registry: ProjectRegistry, pid: str) -> None:
     # Load project to apply import_rules
     project = load_project(root / "mapsmith.json")
 
+    # Optional CAD tessellation override (DXF units of chord-to-arc deviation;
+    # smaller = smoother curves, more points). Falls back to importer default.
+    tess_raw = body.get("tess_distance")
+    tess_kwargs: dict = {}
+    if tess_raw is not None:
+        try:
+            tess_kwargs["tessellation_distance"] = float(tess_raw)
+        except (TypeError, ValueError):
+            h.send_json(400, {"error": "tess_distance must be a number"})
+            return
+
     if kind == "svg":
         text = raw_text or raw_bytes.decode("utf-8", errors="replace")
         result = svg_clean.parse_candidates(text)
     elif kind == "dxf":
-        result = dxf_importer.parse_dxf_bytes(raw_bytes)
+        result = dxf_importer.parse_dxf_bytes(raw_bytes, **tess_kwargs)
         dxf_importer.apply_import_rules(result.candidates, project.import_rules)
     elif kind == "dwg":
         try:
@@ -421,7 +432,7 @@ def import_source(h, registry: ProjectRegistry, pid: str) -> None:
         conv_dir = root / ".mapsmith" / "imports" / "converted"
         conv_dir.mkdir(parents=True, exist_ok=True)
         (conv_dir / (Path(fname).stem + ".dxf")).write_bytes(dxf_bytes)
-        result = dxf_importer.parse_dxf_bytes(dxf_bytes)
+        result = dxf_importer.parse_dxf_bytes(dxf_bytes, **tess_kwargs)
         dxf_importer.apply_import_rules(result.candidates, project.import_rules)
     else:
         h.send_json(415, {"error": f"unsupported kind {kind!r}"})

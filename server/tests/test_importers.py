@@ -130,6 +130,32 @@ def test_apply_import_rules_accepts_dicts():
     assert lots and all(c.inferred_class == "lot" for c in lots)
 
 
+def test_lwpolyline_bulge_tessellates_to_curve():
+    """Bulge-encoded arcs in LWPOLYLINE/POLYLINE must produce intermediate
+    vertices, not collapse to a chord between the bulge endpoints."""
+    doc = ezdxf.new(setup=True)
+    msp = doc.modelspace()
+    # Two-vertex closed polyline where the segment carries a bulge of 1.0
+    # (a half-circle). With the fix, flattening should produce many points;
+    # without it, we'd get just the two endpoints.
+    msp.add_lwpolyline(
+        [(0, 0, 0, 0, 1.0), (10, 0, 0, 0, 1.0)],
+        format="xyseb", close=True,
+        dxfattribs={"layer": "ROADS"},
+    )
+    buf = io.StringIO()
+    doc.write(buf)
+    result = dxf_importer.parse_dxf_bytes(buf.getvalue().encode("utf-8"), tessellation_distance=0.1)
+
+    polys = [c for c in result.candidates if c.type in ("polygon", "polyline")]
+    assert len(polys) == 1
+    pts = polys[0].geometry["points"].split()
+    assert len(pts) > 5, f"bulge segment did not tessellate (got {len(pts)} pts)"
+    # Curve should excurse off the chord (y != 0 somewhere).
+    ys = [float(p.split(",")[1]) for p in pts]
+    assert max(abs(y) for y in ys) > 1.0, "tessellated path stayed on the chord"
+
+
 def test_empty_dxf_yields_default_viewbox():
     doc = ezdxf.new()
     buf = io.StringIO()

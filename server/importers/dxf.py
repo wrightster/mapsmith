@@ -19,7 +19,7 @@ from ezdxf import path as ezpath
 from server.importers.svg_clean import Candidate, ImportResult, ViewBoxRaw
 
 
-def parse_dxf_bytes(data: bytes, tessellation_distance: float = 0.5) -> ImportResult:
+def parse_dxf_bytes(data: bytes, tessellation_distance: float = 0.05) -> ImportResult:
     """Parse a DXF blob (any encoding ezdxf supports) into candidate shapes."""
     # ezdxf.read() prefers a real file. Round-trip through a temp file so we get
     # consistent encoding handling (DXF can be ASCII or DXF binary).
@@ -33,7 +33,7 @@ def parse_dxf_bytes(data: bytes, tessellation_distance: float = 0.5) -> ImportRe
     return _parse_doc(doc, tessellation_distance)
 
 
-def parse_dxf_file(path: Path, tessellation_distance: float = 0.5) -> ImportResult:
+def parse_dxf_file(path: Path, tessellation_distance: float = 0.05) -> ImportResult:
     return _parse_doc(ezdxf.readfile(str(path)), tessellation_distance)
 
 
@@ -93,9 +93,9 @@ def distinct_layers(result: ImportResult) -> list[str]:
 def _entity_to_candidate(entity, sid: str, layer: str, tess: float) -> Candidate | None:
     kind = entity.dxftype()
     if kind == "LWPOLYLINE":
-        return _from_lwpolyline(entity, sid, layer)
+        return _from_lwpolyline(entity, sid, layer, tess)
     if kind == "POLYLINE":
-        return _from_polyline(entity, sid, layer)
+        return _from_polyline(entity, sid, layer, tess)
     if kind == "LINE":
         return _from_line(entity, sid, layer)
     if kind == "CIRCLE":
@@ -109,8 +109,11 @@ def _entity_to_candidate(entity, sid: str, layer: str, tess: float) -> Candidate
     return None
 
 
-def _from_lwpolyline(entity, sid: str, layer: str) -> Candidate | None:
-    pts = [(p[0], -p[1]) for p in entity.get_points("xy")]
+def _from_lwpolyline(entity, sid: str, layer: str, tess: float) -> Candidate | None:
+    # Route through ezdxf's path module so bulge-encoded arcs (cul-de-sacs,
+    # curved frontage) tessellate to a smooth polyline instead of collapsing
+    # to chords between vertices.
+    pts = [(v.x, -v.y) for v in ezpath.make_path(entity).flattening(distance=tess)]
     if not pts:
         return None
     bbox = _bbox(pts)
@@ -124,11 +127,10 @@ def _from_lwpolyline(entity, sid: str, layer: str) -> Candidate | None:
     )
 
 
-def _from_polyline(entity, sid: str, layer: str) -> Candidate | None:
-    pts = []
-    for v in entity.vertices:
-        loc = v.dxf.location
-        pts.append((loc.x, -loc.y))
+def _from_polyline(entity, sid: str, layer: str, tess: float) -> Candidate | None:
+    # Same bulge handling as LWPOLYLINE; legacy POLYLINE vertices can also
+    # carry bulge values.
+    pts = [(v.x, -v.y) for v in ezpath.make_path(entity).flattening(distance=tess)]
     if not pts:
         return None
     bbox = _bbox(pts)
