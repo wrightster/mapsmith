@@ -4,7 +4,7 @@
 // - Selected shapes: glow filter
 // Click selects (replace); cmd/ctrl-click toggles; shift-click adds.
 
-import { api, type Shape } from "./api";
+import { api, type PolygonizeFace, type Shape } from "./api";
 import { store } from "./store";
 
 interface DrawingState {
@@ -12,6 +12,18 @@ interface DrawingState {
   vertices: [number, number][];   // SVG coords (matches project viewBox/survey-flipped space)
   mousePos: [number, number] | null;
   snapTo: [number, number] | null;
+}
+
+interface ShapeBuilderState {
+  faces: PolygonizeFace[];
+  nodes: [number, number][];
+  selectedFaceIds: Set<string>;
+  hoveredFaceId: string | null;
+  pendingLotId?: string;
+  scopeBbox?: [number, number, number, number];
+  extendTolerance: number;
+  snapTolerance: number;
+  committing: boolean;
 }
 
 // Snap radius in screen pixels. Converts to SVG units via pixelsToSvgScale.
@@ -57,7 +69,10 @@ export class ShapeCanvas {
 
   // Close-lot draw tool. When non-null, click adds a vertex instead of selecting.
   private drawing: DrawingState | null = null;
+  // Shape Builder mode. When non-null, click toggles polygonized faces.
+  private builder: ShapeBuilderState | null = null;
   private hud: HTMLDivElement | null = null;
+  private markerMenu: HTMLDivElement | null = null;
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -152,6 +167,8 @@ export class ShapeCanvas {
     if (key !== this.projectVbKey) {
       this.projectVbKey = key;
       this.vb = { x: projVb.x, y: projVb.y, w: projVb.w, h: projVb.h };
+      // Project changed — dismiss any per-marker UI from the previous project.
+      this.hideMarkerMenu();
     }
     this.applyVB();
 
@@ -232,6 +249,47 @@ export class ShapeCanvas {
     if (this.drawing) {
       this.svg.appendChild(this.renderDrawingOverlay());
     }
+
+    // Shape Builder overlay (active when polygonized faces are on screen).
+    if (this.builder) {
+      this.svg.appendChild(this.renderShapeBuilderOverlay());
+    }
+  }
+
+  private renderShapeBuilderOverlay(): SVGElement {
+    const b = this.builder!;
+    const layer = document.createElementNS(SVG_NS, "g");
+    layer.setAttribute("class", "shapebuilder-layer");
+
+    // Faces: light gray fill by default, blue on hover, green when selected.
+    for (const face of b.faces) {
+      const selected = b.selectedFaceIds.has(face.id);
+      const hovered = b.hoveredFaceId === face.id;
+      const poly = document.createElementNS(SVG_NS, "polygon");
+      poly.setAttribute("points", face.polygon.map(p => `${p[0]},${p[1]}`).join(" "));
+      poly.setAttribute("data-face-id", face.id);
+      const cls = ["sb-face"];
+      if (selected) cls.push("selected");
+      if (hovered) cls.push("hovered");
+      poly.setAttribute("class", cls.join(" "));
+      poly.style.cursor = "pointer";
+      layer.appendChild(poly);
+    }
+
+    // Intersection nodes — tiny dots, no pointer events.
+    const r = Math.max(this.vb!.w, this.vb!.h) * 0.0015;
+    if (b.nodes.length && b.nodes.length < 2000) {  // cap to avoid pathological renders
+      for (const [nx, ny] of b.nodes) {
+        const dot = document.createElementNS(SVG_NS, "circle");
+        dot.setAttribute("cx", String(nx));
+        dot.setAttribute("cy", String(ny));
+        dot.setAttribute("r", String(r));
+        dot.setAttribute("class", "sb-node");
+        dot.setAttribute("pointer-events", "none");
+        layer.appendChild(dot);
+      }
+    }
+    return layer;
   }
 
   private renderDrawingOverlay(): SVGElement {
@@ -325,6 +383,22 @@ export class ShapeCanvas {
     // Suppress click that came from a pan drag
     if (this.dragMoved) return;
 
+    // Shape Builder mode: clicks toggle face inclusion, nothing else.
+    if (this.builder) {
+      const target = e.target as Element;
+      const faceId = target.getAttribute("data-face-id");
+      if (faceId) {
+        if (this.builder.selectedFaceIds.has(faceId)) {
+          this.builder.selectedFaceIds.delete(faceId);
+        } else {
+          this.builder.selectedFaceIds.add(faceId);
+        }
+        this.updateHud();
+        this.paint();
+      }
+      return;
+    }
+
     // While drawing: every click in the canvas adds a vertex (or finishes
     // by clicking the first vertex's ring).
     if (this.drawing) {
@@ -350,11 +424,18 @@ export class ShapeCanvas {
 
     const target = e.target as Element;
 
-    // Pending-lot marker clicked → enter draw mode for that lot.
+    // Pending-lot marker clicked → show a chooser (draw vertices vs build).
     const pendingId = target.getAttribute("data-pending-lot");
     if (pendingId) {
-      this.startDrawing(pendingId);
+      this.showMarkerMenu(pendingId, e.clientX, e.clientY);
       return;
+    }
+
+    // Any other click dismisses the marker menu (unless the click is inside
+    // the menu itself, in which case its own listener will handle it and
+    // call hideMarkerMenu via the action handler).
+    if (!target.closest(".marker-menu")) {
+      this.hideMarkerMenu();
     }
 
     const idEl = target.closest("[data-shape-id]");
@@ -395,6 +476,16 @@ export class ShapeCanvas {
   }
 
   private onMouseMove(e: MouseEvent) {
+    // Shape Builder mode: track hovered face for highlight feedback.
+    if (this.builder && !this.isPanning) {
+      const target = e.target as Element;
+      const faceId = target.getAttribute?.("data-face-id") ?? null;
+      if (faceId !== this.builder.hoveredFaceId) {
+        this.builder.hoveredFaceId = faceId;
+        this.paint();
+      }
+    }
+
     // Drawing tool: track cursor + snap target, repaint to redraw the
     // dashed preview line. (Cheap because paint just rewrites the overlay.)
     if (this.drawing && this.vb) {
@@ -564,18 +655,46 @@ export class ShapeCanvas {
   }
 
   private updateHud() {
-    if (!this.hud || !this.drawing) return;
-    const n = this.drawing.vertices.length;
-    const next = n === 0 ? "click to place first vertex" :
-                 n < 3 ? "click to place next vertex" :
-                 "click to add vertex, or click first vertex / press Enter to close";
-    this.hud.innerHTML =
-      `Drawing lot <b>${escapeHtml(this.drawing.lotId)}</b> ` +
-      `(${n} vertex${n === 1 ? "" : "es"}) — ${next}. ` +
-      `<kbd>Esc</kbd> cancel · <kbd>Backspace</kbd> undo`;
+    if (!this.hud) return;
+    if (this.builder) {
+      const b = this.builder;
+      const lotLabel = b.pendingLotId ? `lot <b>${escapeHtml(b.pendingLotId)}</b>` : "new lot";
+      const n = b.selectedFaceIds.size;
+      const status = b.committing ? " · saving…" : "";
+      this.hud.innerHTML =
+        `Shape Builder — ${lotLabel} (${b.faces.length} face${b.faces.length === 1 ? "" : "s"}, ` +
+        `${n} selected) · click a face to include · <kbd>Enter</kbd> commit · ` +
+        `<kbd>Esc</kbd> cancel${status}`;
+      return;
+    }
+    if (this.drawing) {
+      const n = this.drawing.vertices.length;
+      const next = n === 0 ? "click to place first vertex" :
+                   n < 3 ? "click to place next vertex" :
+                   "click to add vertex, or click first vertex / press Enter to close";
+      this.hud.innerHTML =
+        `Drawing lot <b>${escapeHtml(this.drawing.lotId)}</b> ` +
+        `(${n} vertex${n === 1 ? "" : "es"}) — ${next}. ` +
+        `<kbd>Esc</kbd> cancel · <kbd>Backspace</kbd> undo`;
+    }
   }
 
   private onKeyDown(e: KeyboardEvent) {
+    if (this.markerMenu && e.key === "Escape") {
+      e.preventDefault();
+      this.hideMarkerMenu();
+      return;
+    }
+    if (this.builder) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.exitShapeBuilder();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        void this.commitShapeBuilder();
+      }
+      return;
+    }
     if (!this.drawing) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -588,6 +707,214 @@ export class ShapeCanvas {
       this.drawing.vertices.pop();
       this.updateHud();
       this.paint();
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Pending-lot marker menu
+  // ──────────────────────────────────────────────────────────────────
+
+  private showMarkerMenu(lotId: string, clientX: number, clientY: number) {
+    this.hideMarkerMenu();
+    const hostRect = this.host.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.className = "marker-menu";
+    menu.style.left = `${clientX - hostRect.left + 8}px`;
+    menu.style.top = `${clientY - hostRect.top + 8}px`;
+    menu.innerHTML = `
+      <div class="marker-menu-title">Lot <b>${escapeHtml(lotId)}</b></div>
+      <button class="btn" data-act="builder">Build from lines</button>
+      <button class="btn" data-act="draw">Draw vertices</button>
+    `;
+    menu.addEventListener("click", e => {
+      const act = (e.target as HTMLElement).getAttribute("data-act");
+      if (!act) return;
+      this.hideMarkerMenu();
+      if (act === "draw") {
+        this.startDrawing(lotId);
+      } else if (act === "builder") {
+        void this.enterShapeBuilderFromMarker(lotId);
+      }
+    });
+    this.host.appendChild(menu);
+    this.markerMenu = menu;
+  }
+
+  private hideMarkerMenu() {
+    if (this.markerMenu) {
+      this.markerMenu.remove();
+      this.markerMenu = null;
+    }
+  }
+
+  private async enterShapeBuilderFromMarker(lotId: string) {
+    if (!store.project) return;
+    const pending = (store.project.pending_lots || []).find(p => p.lot_id === lotId);
+    if (!pending) return;
+    // Scope to a bbox around the marker: ~8% of viewBox extent on a side.
+    const vb = store.project.viewBox;
+    const r = Math.max(vb.w, vb.h) * 0.04;
+    await this.enterShapeBuilder({
+      pendingLotId: lotId,
+      scopeBbox: [pending.x - r, pending.y - r, r * 2, r * 2],
+    });
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Shape Builder mode
+  // ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Enter Shape Builder. Polygonizes the requested shapes (or all visible
+   * line-like shapes if `shapeIds` is omitted) and shows the resulting
+   * faces as toggleable fills. Commits as a new manual-draw lot Shape
+   * keyed to `pendingLotId` if provided.
+   */
+  async enterShapeBuilder(opts: {
+    pendingLotId?: string;
+    scopeBbox?: [number, number, number, number];
+    shapeIds?: string[];
+    extendTolerance?: number;
+    snapTolerance?: number;
+  } = {}) {
+    if (!store.project || !store.pid || !this.vb) return;
+    if (this.drawing) this.cancelDrawing();
+
+    const vbExtent = Math.max(this.vb.w, this.vb.h);
+    const extend = opts.extendTolerance ?? vbExtent * 0.001;
+    const snap = opts.snapTolerance ?? vbExtent * 0.00025;
+
+    // Show a tentative HUD while the server works.
+    this.builder = {
+      faces: [],
+      nodes: [],
+      selectedFaceIds: new Set(),
+      hoveredFaceId: null,
+      pendingLotId: opts.pendingLotId,
+      scopeBbox: opts.scopeBbox,
+      extendTolerance: extend,
+      snapTolerance: snap,
+      committing: false,
+    };
+    this.host.classList.add("builder-mode");
+    this.showHud();
+    this.updateHud();
+
+    try {
+      const resp = await api.polygonize(store.pid, {
+        shape_ids: opts.shapeIds,
+        bbox: opts.scopeBbox,
+        extend_tolerance: extend,
+        snap_tolerance: snap,
+      });
+      if (!this.builder) return;  // user cancelled mid-fetch
+      this.builder.faces = resp.faces;
+      this.builder.nodes = resp.nodes;
+      this.updateHud();
+      this.paint();
+    } catch (err: any) {
+      console.error("polygonize failed", err);
+      this.exitShapeBuilder();
+      alert(`Shape Builder failed: ${err.message || err}`);
+    }
+  }
+
+  exitShapeBuilder() {
+    if (!this.builder) return;
+    this.builder = null;
+    this.host.classList.remove("builder-mode");
+    this.hideHud();
+    this.paint();
+  }
+
+  private async commitShapeBuilder() {
+    const b = this.builder;
+    if (!b || !store.project || !store.pid || b.committing) return;
+    if (b.selectedFaceIds.size === 0) {
+      alert("Select at least one face to include.");
+      return;
+    }
+    const selectedFaces = b.faces.filter(f => b.selectedFaceIds.has(f.id));
+    const rings = selectedFaces.map(f => f.polygon);
+
+    b.committing = true;
+    this.updateHud();
+    try {
+      const merged = await api.polygonizeUnion(store.pid, rings);
+      // v1: only accept single-piece results. MultiPolygon means the user
+      // picked non-adjacent faces — surface that as an error rather than
+      // committing nonsense.
+      if (merged.type !== "Polygon" || !merged.coordinates) {
+        alert(
+          "Selection forms multiple disconnected pieces. " +
+          "Pick adjacent faces, or commit each piece separately."
+        );
+        b.committing = false;
+        this.updateHud();
+        return;
+      }
+      await this.applyBuilderResult(merged.coordinates, b.pendingLotId);
+    } catch (err: any) {
+      console.error("commit failed", err);
+      alert(`Save failed: ${err.message || err}`);
+    } finally {
+      if (this.builder) {
+        this.builder.committing = false;
+        this.updateHud();
+      }
+    }
+  }
+
+  private async applyBuilderResult(
+    ring: [number, number][],
+    pendingLotId: string | undefined,
+  ) {
+    if (!store.project || !store.pid) return;
+    const project = store.project;
+
+    // No pending-lot context → assign a placeholder lot id the user can
+    // rename later in the Lots panel. `unnamed-N` won't collide with real
+    // numeric lot numbers and is unambiguously a placeholder.
+    const lotId = pendingLotId ?? nextPlaceholderLotId(project);
+
+    const pointsStr = ring.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" ");
+    const safeId = lotId.replace(/[^A-Za-z0-9._-]+/g, "_");
+    const newShape: Shape = {
+      id: `lot-${safeId}`,
+      type: "polygon",
+      geometry: { points: pointsStr },
+      enabled: true,
+      source_id: null,
+      source_layer: "manual-draw",
+      class: "lot",
+      lot_id: lotId,
+      label: null,
+      transform: null,
+      extra_attrs: {},
+    };
+    project.shapes = project.shapes.filter(s => s.id !== newShape.id);
+    project.shapes.push(newShape);
+
+    if (!project.lots.find(l => l.lot_id === lotId)) {
+      project.lots.push({
+        lot_id: lotId,
+        lot_number: /^\d+$/.test(lotId) ? lotId : "",
+        acres: "",
+        status: "available",
+        builder_ref: null,
+        label_offset: { dx: 0, dy: 0 },
+      });
+    }
+    project.pending_lots = (project.pending_lots || []).filter(p => p.lot_id !== lotId);
+
+    this.exitShapeBuilder();
+    store.markDirty();
+    store.notify();
+    try {
+      await api.putProject(store.pid, project);
+      store.markClean();
+    } catch (err) {
+      console.error("save failed", err);
     }
   }
 
@@ -699,6 +1026,18 @@ function parseShapePoints(s: Shape): [number, number][] {
     if (Number.isFinite(x2) && Number.isFinite(y2)) out.push([x2, y2]);
   }
   return out;
+}
+
+
+function nextPlaceholderLotId(project: { lots: { lot_id: string }[]; shapes: Shape[] }): string {
+  const taken = new Set<string>();
+  for (const l of project.lots) taken.add(l.lot_id);
+  for (const s of project.shapes) if (s.lot_id) taken.add(s.lot_id);
+  for (let n = 1; n < 10000; n++) {
+    const candidate = `unnamed-${n}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `unnamed-${Date.now()}`;
 }
 
 

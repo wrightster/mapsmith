@@ -301,6 +301,58 @@ td input:focus, td select:focus { border-color: var(--accent); outline: none; ba
   font-size: 11px;
 }
 
+/* ── Pending-lot chooser menu (Build / Draw) ─────────────── */
+.marker-menu {
+  position: absolute;
+  z-index: 12;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 160px;
+}
+.marker-menu-title {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.marker-menu .btn { width: 100%; }
+
+/* ── Shape Builder ───────────────────────────────────────── */
+.shape-canvas-host.builder-mode #shape-canvas { cursor: pointer; }
+.shapebuilder-layer .sb-face {
+  fill: rgba(0, 0, 0, 0.04);
+  stroke: rgba(20, 70, 160, 0.35);
+  stroke-width: 0.25;
+  vector-effect: non-scaling-stroke;
+  transition: fill 80ms ease-out;
+}
+.shapebuilder-layer .sb-face.hovered {
+  fill: rgba(80, 140, 255, 0.22);
+  stroke: rgba(20, 70, 160, 0.7);
+}
+.shapebuilder-layer .sb-face.selected {
+  fill: rgba(80, 200, 120, 0.4);
+  stroke: rgba(20, 110, 50, 0.85);
+  stroke-width: 0.4;
+}
+.shapebuilder-layer .sb-face.selected.hovered {
+  fill: rgba(80, 200, 120, 0.55);
+}
+.shapebuilder-layer .sb-node {
+  fill: rgba(20, 70, 160, 0.55);
+}
+.shape-builder-row {
+  background: var(--accent-bg, #f4f7fb);
+  padding: 10px 12px;
+  border-radius: 4px;
+  border-left: 3px solid var(--accent, #1565d8);
+}
+
 /* ── Ingest panel ────────────────────────────────────────── */
 .ingest-inputs {
   border: 1px solid var(--border);

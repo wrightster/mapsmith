@@ -592,6 +592,143 @@ def ingest_plat(h, registry: ProjectRegistry, pid: str, hub: Hub) -> None:
     })
 
 
+def polygonize(h, registry: ProjectRegistry, pid: str) -> None:
+    """POST /api/projects/{id}/polygonize
+
+    Body: {
+      shape_ids?: [str],          # default = every line-like shape in the project
+      bbox?: [x, y, w, h],        # optional spatial filter
+      extend_tolerance?: number,  # bounded line-extension radius (project units)
+      snap_tolerance?: number     # endpoint snap radius (project units)
+    }
+
+    Returns the closed faces produced by polygonizing the selected shapes'
+    line work. Stateless: each call re-polygonizes from scratch. The client
+    holds the returned face coordinates and sends them back to /polygonize/union
+    when the user commits a selection.
+    """
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    project = load_project(root / "mapsmith.json")
+
+    # Filter shapes — caller's selection if any, otherwise everything line-like.
+    shape_ids = body.get("shape_ids")
+    if shape_ids is not None:
+        wanted = set(shape_ids)
+        shapes = [s for s in project.shapes if s.id in wanted]
+    else:
+        shapes = list(project.shapes)
+
+    bbox_raw = body.get("bbox")
+    bbox = None
+    if bbox_raw is not None:
+        try:
+            bbox = tuple(float(v) for v in bbox_raw)
+            if len(bbox) != 4:
+                raise ValueError
+        except (TypeError, ValueError):
+            h.send_json(400, {"error": "bbox must be [x, y, w, h]"})
+            return
+
+    try:
+        extend_tol = float(body.get("extend_tolerance") or 0)
+        snap_tol = float(body.get("snap_tolerance") or 0)
+    except (TypeError, ValueError):
+        h.send_json(400, {"error": "tolerances must be numbers"})
+        return
+
+    # Defer shapely import so the server boots without it installed.
+    from server.ingest.shapebuilder import polygonize_shapes
+
+    # Shape dicts (the dataclass has a `cls` field; the function only looks
+    # at `type`, `enabled`, `geometry` so the rename doesn't matter here).
+    shape_dicts = [dc.asdict(s) for s in shapes]
+    try:
+        faces, nodes, stats = polygonize_shapes(
+            shape_dicts,
+            bbox=bbox,
+            extend_tolerance=extend_tol,
+            snap_tolerance=snap_tol,
+        )
+    except Exception as exc:
+        h.send_json(500, {"error": f"polygonize failed: {exc}"})
+        return
+
+    h.send_json(200, {
+        "faces": [
+            {
+                "id": f"face-{f.index}",
+                "polygon": [list(c) for c in f.polygon.exterior.coords],
+                "centroid": list(f.centroid),
+                "area": f.area,
+            }
+            for f in faces
+        ],
+        "nodes": [list(n) for n in nodes],
+        "stats": dc.asdict(stats),
+    })
+
+
+def polygonize_union(h, registry: ProjectRegistry, pid: str) -> None:
+    """POST /api/projects/{id}/polygonize/union
+
+    Body: {polygons: [[[x,y], ...], ...]}
+
+    Unions a list of polygon rings and returns the merged geometry.
+    Stateless mirror of /polygonize.
+    """
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    rings_raw = body.get("polygons") or []
+    rings: list[list[tuple[float, float]]] = []
+    for r in rings_raw:
+        coords = [(float(x), float(y)) for x, y in r]
+        if len(coords) >= 3:
+            rings.append(coords)
+    if not rings:
+        h.send_json(400, {"error": "no valid polygons (need ≥3 vertices each)"})
+        return
+
+    from server.ingest.shapebuilder import union_polygons
+
+    try:
+        merged = union_polygons(rings)
+    except Exception as exc:
+        h.send_json(500, {"error": f"union failed: {exc}"})
+        return
+
+    # Serialize as polygon coords. Multi-piece selections come back as
+    # MultiPolygon — the client must decide whether to commit each piece
+    # separately or refuse.
+    if merged.geom_type == "Polygon":
+        out: dict[str, Any] = {
+            "type": "Polygon",
+            "coordinates": [list(c) for c in merged.exterior.coords],
+            "holes": [[list(c) for c in r.coords] for r in merged.interiors],
+        }
+    elif merged.geom_type == "MultiPolygon":
+        out = {
+            "type": "MultiPolygon",
+            "pieces": [
+                {
+                    "coordinates": [list(c) for c in g.exterior.coords],
+                    "holes": [[list(c) for c in r.coords] for r in g.interiors],
+                }
+                for g in merged.geoms
+            ],
+        }
+    else:
+        h.send_json(500, {"error": f"unexpected union result: {merged.geom_type}"})
+        return
+    h.send_json(200, out)
+
+
 def update_import_rules(h, registry: ProjectRegistry, pid: str) -> None:
     """POST /api/projects/{id}/import-rules — body: {rules: [{match, assign}, ...]}
 

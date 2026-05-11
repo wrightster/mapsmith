@@ -108,6 +108,41 @@ export interface IngestRequest {
   snap?: number;
 }
 
+export interface PolygonizeRequest {
+  shape_ids?: string[];
+  bbox?: [number, number, number, number];
+  extend_tolerance?: number;
+  snap_tolerance?: number;
+}
+
+export interface PolygonizeFace {
+  id: string;
+  polygon: [number, number][];      // outer ring, closed
+  centroid: [number, number];
+  area: number;
+}
+
+export interface PolygonizeStats {
+  input_segments: number;
+  extended_segments: number;
+  noded_segments: number;
+  faces: number;
+  nodes: number;
+}
+
+export interface PolygonizeResponse {
+  faces: PolygonizeFace[];
+  nodes: [number, number][];
+  stats: PolygonizeStats;
+}
+
+export interface UnionResponse {
+  type: "Polygon" | "MultiPolygon";
+  coordinates?: [number, number][];                       // Polygon
+  holes?: [number, number][][];                            // Polygon
+  pieces?: { coordinates: [number, number][]; holes: [number, number][][] }[];  // MultiPolygon
+}
+
 export interface FileChange {
   path: string;
   status: "added" | "modified" | "removed" | "unchanged";
@@ -217,6 +252,12 @@ export const api = {
     }
     return resp.json() as Promise<IngestResponse>;
   },
+
+  polygonize: (pid: string, body: PolygonizeRequest) =>
+    request<PolygonizeResponse>("POST", `/api/projects/${pid}/polygonize`, body),
+
+  polygonizeUnion: (pid: string, polygons: [number, number][][]) =>
+    request<UnionResponse>("POST", `/api/projects/${pid}/polygonize/union`, { polygons }),
 
   publishStage: (pid: string) =>
     request<{ project_root: string; staging_dir: string; target_dir: string; files: FileChange[] }>(

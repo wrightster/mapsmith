@@ -34,6 +34,13 @@ const shapeCanvas = new ShapeCanvas(canvasHost);
 // When selection style changes from the settings modal, repaint the glow filter.
 onSettingsChange(() => shapeCanvas.refreshGlow());
 
+// Panels can ask the canvas to enter Shape Builder via a DOM event so they
+// don't need a direct reference. detail: { shapeIds?, scopeBbox?, ... }
+document.addEventListener("mapsmith:enter-shape-builder", (e: Event) => {
+  const detail = (e as CustomEvent).detail || {};
+  void shapeCanvas.enterShapeBuilder(detail);
+});
+
 // Gear button → open settings modal
 const settingsBtn = document.getElementById("btn-settings");
 if (settingsBtn) settingsBtn.addEventListener("click", openSettingsModal);
