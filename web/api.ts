@@ -10,12 +10,21 @@ export interface Project {
   shapes: Shape[];
   lots: Lot[];
   builders: Builder[];
+  pending_lots?: PendingLot[];
   theme: any;
   assets: any;
   overlays: any;
   import_rules: any[];
   last_publish: any;
   [key: string]: any;
+}
+
+export interface PendingLot {
+  lot_id: string;
+  x: number;
+  y: number;
+  source: string;
+  note: string;
 }
 
 export interface Shape {
@@ -65,6 +74,38 @@ export interface Candidate {
   inferred_class: string | null;
   inferred_lot_id: string | null;
   text: string | null;
+}
+
+export interface IngestPageReport {
+  page: number;
+  segments: number;
+  polygons: number;
+  lot_polygons: number;
+  ocr_labels: number;
+  correspondences: number;
+  inliers: number;
+  residual_ft: number | null;
+  matched: number;
+}
+
+export interface IngestResponse {
+  ok: true;
+  summary: {
+    matched_lots: number;
+    pending_lots: number;
+    shapes_added: number;
+    lots_added: number;
+  };
+  per_page: IngestPageReport[];
+  dxf_label_total: number;
+}
+
+export interface IngestRequest {
+  pdf_path: string;
+  dxf_path: string;
+  ocr_dpi?: number;
+  min_stroke?: number;
+  snap?: number;
 }
 
 export interface FileChange {
@@ -148,6 +189,34 @@ export const api = {
     request<{ ok: boolean; rules: any[] }>(
       "POST", `/api/projects/${pid}/import-rules`, { rules }
     ),
+
+  uploadSource: async (
+    pid: string,
+    kind: "plat-pdf" | "survey-dxf",
+    file: File,
+  ): Promise<{ path: string; filename: string }> => {
+    const content_b64 = await fileToBase64(file);
+    return request<{ path: string; filename: string }>(
+      "POST", `/api/projects/${pid}/upload-source`,
+      { kind, filename: file.name, content_b64 },
+    );
+  },
+
+  ingestPlat: async (pid: string, body: IngestRequest): Promise<IngestResponse> => {
+    // The ingest runs OCR + polygonize across every PDF page; can take 30+ s
+    // on large plats. We don't set a client timeout — let it block until done.
+    const resp = await fetch(`/api/projects/${pid}/ingest-plat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      let detail = "";
+      try { detail = (await resp.json()).error ?? ""; } catch {}
+      throw new Error(detail || `ingest failed (${resp.status})`);
+    }
+    return resp.json() as Promise<IngestResponse>;
+  },
 
   publishStage: (pid: string) =>
     request<{ project_root: string; staging_dir: string; target_dir: string; files: FileChange[] }>(

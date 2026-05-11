@@ -6,6 +6,13 @@ requires-python = ">=3.11"
 dependencies = [
     "lxml>=5.0",
     "ezdxf>=1.3",
+    # Plat-ingest pipeline (server/ingest/): polygonize CAD/PDF linework and
+    # OCR lot labels off recorded plats. Pillow is a pytesseract dependency
+    # we use directly for the image surface.
+    "shapely>=2.0",
+    "pymupdf>=1.24",
+    "pytesseract>=0.3.13",
+    "pillow>=10.0",
 ]
 
 [project.optional-dependencies]

@@ -470,6 +470,128 @@ def import_source(h, registry: ProjectRegistry, pid: str) -> None:
     })
 
 
+def upload_source(h, registry: ProjectRegistry, pid: str) -> None:
+    """POST /api/projects/{id}/upload-source
+
+    Body: {kind: 'plat-pdf'|'survey-dxf', filename: str, content_b64: str}
+
+    Writes the file under <project>/.mapsmith/imports/{kind}/{filename} and
+    returns its absolute path so the caller (ingest-plat) can consume it.
+    Used by the drag-and-drop flow in the Ingest panel where the browser
+    has a File but not a server-local path.
+    """
+    import base64
+    import re as _re
+
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    kind = (body.get("kind") or "").strip()
+    if kind not in {"plat-pdf", "survey-dxf"}:
+        h.send_json(400, {"error": f"unknown kind {kind!r}; expected plat-pdf or survey-dxf"})
+        return
+    raw_name = body.get("filename") or ""
+    content_b64 = body.get("content_b64") or ""
+    if not raw_name or not content_b64:
+        h.send_json(400, {"error": "filename and content_b64 are required"})
+        return
+
+    # Sanitize the filename: keep only basename, restrict to a safe charset,
+    # never let path components like '..' or '/' through.
+    base = Path(raw_name).name
+    safe = _re.sub(r"[^A-Za-z0-9._-]+", "_", base) or "upload.bin"
+    target_dir = root / ".mapsmith" / "imports" / kind
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_path = target_dir / safe
+    try:
+        target_path.write_bytes(base64.b64decode(content_b64))
+    except (ValueError, OSError) as exc:
+        h.send_json(400, {"error": f"could not decode/write upload: {exc}"})
+        return
+
+    h.send_json(200, {"path": str(target_path.resolve()), "filename": safe})
+
+
+def ingest_plat(h, registry: ProjectRegistry, pid: str, hub: Hub) -> None:
+    """POST /api/projects/{id}/ingest-plat
+
+    Body: {pdf_path: str, dxf_path: str, ocr_dpi?: int, min_stroke?: float, snap?: float}
+
+    Runs the plat+DXF ingest pipeline against the supplied paths (server-local
+    absolute paths; we're single-user/single-host) and merges the matched lots
+    + pending-lot markers into the project's mapsmith.json. Existing ingest
+    output is replaced so re-running is safe.
+
+    The two files must be readable by the server process. The PDF is the
+    recorded plat (closed lot polygons as vector paths), the DXF is the
+    survey CAD with C-PROP-LOTNUM MTEXT labels.
+    """
+    root = registry.path(pid)
+    if not root:
+        h.send_json(404, {"error": "unknown project id"})
+        return
+    body = h.read_json()
+    pdf_path_raw = body.get("pdf_path")
+    dxf_path_raw = body.get("dxf_path")
+    if not pdf_path_raw or not dxf_path_raw:
+        h.send_json(400, {"error": "pdf_path and dxf_path are required"})
+        return
+    pdf_path = Path(pdf_path_raw).expanduser()
+    dxf_path = Path(dxf_path_raw).expanduser()
+    if not pdf_path.is_file():
+        h.send_json(400, {"error": f"pdf not found: {pdf_path}"})
+        return
+    if not dxf_path.is_file():
+        h.send_json(400, {"error": f"dxf not found: {dxf_path}"})
+        return
+
+    # Defer the heavy imports so the rest of the server starts fine without
+    # shapely/pymupdf/pytesseract installed.
+    from server.ingest import ingest_plat as run_ingest, apply_ingest_to_project
+
+    try:
+        result = run_ingest(
+            pdf_path=pdf_path,
+            dxf_path=dxf_path,
+            ocr_dpi=int(body.get("ocr_dpi") or 300),
+            min_stroke_width=float(body.get("min_stroke") or 0.9),
+            snap_radius=float(body.get("snap") or 0.6),
+        )
+    except RuntimeError as exc:
+        h.send_json(422, {"error": str(exc)})
+        return
+
+    project = load_project(root / "mapsmith.json")
+    summary = apply_ingest_to_project(project, result)
+    save_project(project, root / "mapsmith.json")
+    hub.publish(pid, "updated", {"at": datetime.now(timezone.utc).isoformat(),
+                                  "kind": "ingest-plat"})
+
+    per_page = [
+        {
+            "page": p.page_num,
+            "segments": p.n_segments,
+            "polygons": p.n_polygons,
+            "lot_polygons": p.n_lot_polygons,
+            "ocr_labels": p.n_ocr_labels,
+            "correspondences": p.n_correspondences,
+            "inliers": p.n_inliers,
+            "residual_ft": (None if p.transform_residual_ft == float("inf")
+                            else p.transform_residual_ft),
+            "matched": len(p.lots),
+        }
+        for p in result.pages
+    ]
+    h.send_json(200, {
+        "ok": True,
+        "summary": summary,
+        "per_page": per_page,
+        "dxf_label_total": result.dxf_label_total,
+    })
+
+
 def update_import_rules(h, registry: ProjectRegistry, pid: str) -> None:
     """POST /api/projects/{id}/import-rules — body: {rules: [{match, assign}, ...]}
 

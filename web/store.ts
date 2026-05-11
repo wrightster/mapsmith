@@ -1,6 +1,6 @@
 // In-memory project state + selection + tiny pub/sub.
 
-import type { Project } from "./api";
+import type { IngestRequest, IngestResponse, Project } from "./api";
 
 type Listener = () => void;
 
@@ -10,6 +10,9 @@ export class Store {
   candidates: any[] = [];        // last upload's candidates, awaiting merge
   selection: Set<string> = new Set();   // currently selected shape ids
   dirty = false;
+  // Plat-ingest panel state — survives tab switches, cleared when project changes.
+  ingestInputs: IngestRequest = { pdf_path: "", dxf_path: "" };
+  ingestResult: IngestResponse | null = null;
   private listeners: Set<Listener> = new Set();
 
   subscribe(fn: Listener): () => void {
@@ -22,11 +25,16 @@ export class Store {
   }
 
   setProject(pid: string, project: Project) {
+    const sameProject = this.pid === pid;
     this.pid = pid;
     this.project = project;
     this.candidates = [];
     this.selection = new Set();
     this.dirty = false;
+    if (!sameProject) {
+      this.ingestInputs = { pdf_path: "", dxf_path: "" };
+      this.ingestResult = null;
+    }
     this.notify();
   }
 

@@ -1,6 +1,7 @@
 // Bootstrap: wire tabs, mount panels, inject runtime CSS, swap right pane.
 
 import { renderProjectPanel } from "./panels/project";
+import { renderIngestPanel } from "./panels/ingest";
 import { renderShapeTable } from "./panels/shape-table";
 import { renderLotTable } from "./panels/lot-table";
 import { renderThemePanel } from "./panels/theme";
@@ -14,6 +15,7 @@ initSettings();
 
 const panels: Record<string, (host: HTMLElement) => void> = {
   project: renderProjectPanel,
+  ingest: renderIngestPanel,
   shapes: renderShapeTable,
   lots: renderLotTable,
   theme: renderThemePanel,

@@ -109,6 +109,21 @@ class Builder:
 
 
 @dataclass
+class PendingLot:
+    """A lot whose label position is known but whose polygon couldn't be auto-extracted.
+
+    Carried alongside `shapes` so the canvas can render a marker at (x, y)
+    prompting the user to draw the missing boundary. Coordinates are in
+    the project's viewBox/survey space, same as Shape geometry.
+    """
+    lot_id: str
+    x: float
+    y: float
+    source: str = "plat-ingest"   # who created the marker (free-text provenance)
+    note: str = ""
+
+
+@dataclass
 class LastPublish:
     at: str = ""
     target_dir: str = "public"
@@ -133,6 +148,7 @@ class Project:
     shapes: list[Shape] = field(default_factory=list)
     lots: list[Lot] = field(default_factory=list)
     builders: list[Builder] = field(default_factory=list)
+    pending_lots: list[PendingLot] = field(default_factory=list)
     last_publish: LastPublish = field(default_factory=LastPublish)
 
     # ---------------- JSON I/O ----------------
@@ -170,6 +186,7 @@ class Project:
             "shapes": [_shape_from_json(s) for s in data.get("shapes", [])],
             "lots": [Lot(**l) for l in data.get("lots", [])],
             "builders": [Builder(**b) for b in data.get("builders", [])],
+            "pending_lots": [PendingLot(**p) for p in data.get("pending_lots", [])],
             "last_publish": LastPublish(**data.get("last_publish", {})),
         }
         return cls(**kwargs)

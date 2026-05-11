@@ -4,8 +4,18 @@
 // - Selected shapes: glow filter
 // Click selects (replace); cmd/ctrl-click toggles; shift-click adds.
 
-import type { Shape } from "./api";
+import { api, type Shape } from "./api";
 import { store } from "./store";
+
+interface DrawingState {
+  lotId: string;
+  vertices: [number, number][];   // SVG coords (matches project viewBox/survey-flipped space)
+  mousePos: [number, number] | null;
+  snapTo: [number, number] | null;
+}
+
+// Snap radius in screen pixels. Converts to SVG units via pixelsToSvgScale.
+const SNAP_PX = 12;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -45,6 +55,10 @@ export class ShapeCanvas {
   private panStart: { cx: number; cy: number; vbX: number; vbY: number } | null = null;
   private dragMoved = false;
 
+  // Close-lot draw tool. When non-null, click adds a vertex instead of selecting.
+  private drawing: DrawingState | null = null;
+  private hud: HTMLDivElement | null = null;
+
   constructor(host: HTMLElement) {
     this.host = host;
     this.host.innerHTML = "";
@@ -80,6 +94,7 @@ export class ShapeCanvas {
     window.addEventListener("mousemove", e => this.onMouseMove(e));
     window.addEventListener("mouseup", e => this.onMouseUp(e));
     window.addEventListener("resize", () => this.updateGlowFilter());
+    window.addEventListener("keydown", e => this.onKeyDown(e));
     this.svg.addEventListener("wheel", e => this.onWheel(e), { passive: false });
 
     store.subscribe(() => this.paint());
@@ -116,7 +131,8 @@ export class ShapeCanvas {
 
   paint() {
     const project = store.project;
-    if (!project || !project.shapes.length) {
+    const hasPending = !!project?.pending_lots?.length;
+    if (!project || (!project.shapes.length && !hasPending)) {
       this.svg.style.display = "none";
       this.emptyEl.style.display = "flex";
       this.resetBtn.style.display = "none";
@@ -170,13 +186,177 @@ export class ShapeCanvas {
       const el = renderShape(shape, store.selection.has(shape.id));
       if (el) this.svg.appendChild(el);
     }
+
+    // Pending-lot markers sit on top of every shape so they're always visible.
+    // Each marker is a red circle + a label; clicking the marker enters
+    // draw-polygon mode for that lot id.
+    const pending = project.pending_lots || [];
+    if (pending.length) {
+      const layer = document.createElementNS(SVG_NS, "g");
+      layer.setAttribute("class", "pending-lot-layer");
+      const r = Math.max(this.vb!.w, this.vb!.h) * 0.005;  // ~0.5% of viewBox
+      for (const p of pending) {
+        // Skip the marker for the lot currently being drawn so the user
+        // can place vertices over its position without re-triggering it.
+        if (this.drawing?.lotId === p.lot_id) continue;
+        const dot = document.createElementNS(SVG_NS, "circle");
+        dot.setAttribute("cx", String(p.x));
+        dot.setAttribute("cy", String(p.y));
+        dot.setAttribute("r", String(r));
+        dot.setAttribute("fill", "#e23a3a");
+        dot.setAttribute("stroke", "#7a0000");
+        dot.setAttribute("stroke-width", String(r * 0.25));
+        dot.setAttribute("fill-opacity", "0.85");
+        dot.setAttribute("data-pending-lot", p.lot_id);
+        dot.style.cursor = "crosshair";
+        const title = document.createElementNS(SVG_NS, "title");
+        title.textContent = `${p.lot_id} — click to draw this lot's polygon`;
+        dot.appendChild(title);
+        layer.appendChild(dot);
+
+        const text = document.createElementNS(SVG_NS, "text");
+        text.setAttribute("x", String(p.x + r * 1.6));
+        text.setAttribute("y", String(p.y + r * 0.6));
+        text.setAttribute("font-size", String(r * 2.2));
+        text.setAttribute("font-family", "system-ui, sans-serif");
+        text.setAttribute("fill", "#7a0000");
+        text.setAttribute("font-weight", "600");
+        text.setAttribute("pointer-events", "none");
+        text.textContent = p.lot_id;
+        layer.appendChild(text);
+      }
+      this.svg.appendChild(layer);
+    }
+
+    // Drawing overlay (active when the close-lot tool is engaged).
+    if (this.drawing) {
+      this.svg.appendChild(this.renderDrawingOverlay());
+    }
+  }
+
+  private renderDrawingOverlay(): SVGElement {
+    const d = this.drawing!;
+    const layer = document.createElementNS(SVG_NS, "g");
+    layer.setAttribute("class", "drawing-layer");
+    layer.setAttribute("pointer-events", "none");
+    const r = Math.max(this.vb!.w, this.vb!.h) * 0.004;
+    const strokeW = r * 0.35;
+
+    // Solid polyline through committed vertices
+    if (d.vertices.length >= 2) {
+      const pl = document.createElementNS(SVG_NS, "polyline");
+      pl.setAttribute("points", d.vertices.map(v => `${v[0]},${v[1]}`).join(" "));
+      pl.setAttribute("fill", "none");
+      pl.setAttribute("stroke", "#1565d8");
+      pl.setAttribute("stroke-width", String(strokeW));
+      pl.setAttribute("stroke-linejoin", "round");
+      layer.appendChild(pl);
+    }
+
+    // Dashed preview from last vertex to cursor (or snap target)
+    if (d.vertices.length >= 1 && (d.snapTo || d.mousePos)) {
+      const last = d.vertices[d.vertices.length - 1];
+      const tgt = d.snapTo || d.mousePos!;
+      const preview = document.createElementNS(SVG_NS, "line");
+      preview.setAttribute("x1", String(last[0]));
+      preview.setAttribute("y1", String(last[1]));
+      preview.setAttribute("x2", String(tgt[0]));
+      preview.setAttribute("y2", String(tgt[1]));
+      preview.setAttribute("stroke", "#1565d8");
+      preview.setAttribute("stroke-width", String(strokeW * 0.7));
+      preview.setAttribute("stroke-dasharray", `${r},${r * 0.7}`);
+      layer.appendChild(preview);
+
+      // Closing preview: dashed line back to first vertex when ≥2 committed
+      if (d.vertices.length >= 2) {
+        const first = d.vertices[0];
+        const close = document.createElementNS(SVG_NS, "line");
+        close.setAttribute("x1", String(tgt[0]));
+        close.setAttribute("y1", String(tgt[1]));
+        close.setAttribute("x2", String(first[0]));
+        close.setAttribute("y2", String(first[1]));
+        close.setAttribute("stroke", "#1565d8");
+        close.setAttribute("stroke-width", String(strokeW * 0.4));
+        close.setAttribute("stroke-dasharray", `${r * 0.5},${r * 0.6}`);
+        close.setAttribute("opacity", "0.6");
+        layer.appendChild(close);
+      }
+    }
+
+    // Committed vertex dots
+    for (const [x, y] of d.vertices) {
+      const dot = document.createElementNS(SVG_NS, "circle");
+      dot.setAttribute("cx", String(x));
+      dot.setAttribute("cy", String(y));
+      dot.setAttribute("r", String(r * 0.6));
+      dot.setAttribute("fill", "#1565d8");
+      layer.appendChild(dot);
+    }
+
+    // First vertex emphasised so the user knows where to close
+    if (d.vertices.length) {
+      const [fx, fy] = d.vertices[0];
+      const ring = document.createElementNS(SVG_NS, "circle");
+      ring.setAttribute("cx", String(fx));
+      ring.setAttribute("cy", String(fy));
+      ring.setAttribute("r", String(r * 1.1));
+      ring.setAttribute("fill", "none");
+      ring.setAttribute("stroke", "#1565d8");
+      ring.setAttribute("stroke-width", String(strokeW * 0.4));
+      layer.appendChild(ring);
+    }
+
+    // Snap target highlight (yellow ring)
+    if (d.snapTo) {
+      const ring = document.createElementNS(SVG_NS, "circle");
+      ring.setAttribute("cx", String(d.snapTo[0]));
+      ring.setAttribute("cy", String(d.snapTo[1]));
+      ring.setAttribute("r", String(r * 1.6));
+      ring.setAttribute("fill", "none");
+      ring.setAttribute("stroke", "#f5a300");
+      ring.setAttribute("stroke-width", String(strokeW * 0.6));
+      layer.appendChild(ring);
+    }
+
+    return layer;
   }
 
   private onClick(e: MouseEvent) {
     // Suppress click that came from a pan drag
     if (this.dragMoved) return;
 
+    // While drawing: every click in the canvas adds a vertex (or finishes
+    // by clicking the first vertex's ring).
+    if (this.drawing) {
+      const pt = this.clientToSvg(e.clientX, e.clientY);
+      const snap = this.findSnap(pt);
+      const v: [number, number] = snap ?? [pt.x, pt.y];
+      // Click-on-first-vertex closes the polygon
+      if (this.drawing.vertices.length >= 3) {
+        const first = this.drawing.vertices[0];
+        const dx = v[0] - first[0], dy = v[1] - first[1];
+        const s = this.pixelsToSvgScale();
+        if (Math.hypot(dx, dy) < SNAP_PX * s) {
+          this.finishDrawing();
+          return;
+        }
+      }
+      this.drawing.vertices.push(v);
+      this.drawing.snapTo = null;
+      this.updateHud();
+      this.paint();
+      return;
+    }
+
     const target = e.target as Element;
+
+    // Pending-lot marker clicked → enter draw mode for that lot.
+    const pendingId = target.getAttribute("data-pending-lot");
+    if (pendingId) {
+      this.startDrawing(pendingId);
+      return;
+    }
+
     const idEl = target.closest("[data-shape-id]");
     const id = idEl?.getAttribute("data-shape-id");
 
@@ -203,6 +383,8 @@ export class ShapeCanvas {
   private onMouseDown(e: MouseEvent) {
     if (e.button !== 0) return;
     if (!this.vb) return;
+    // Don't start panning while the draw tool is active — clicks place vertices.
+    if (this.drawing) return;
     if (e.shiftKey) e.preventDefault(); // avoid text selection
     this.isPanning = true;
     this.dragMoved = false;
@@ -213,6 +395,16 @@ export class ShapeCanvas {
   }
 
   private onMouseMove(e: MouseEvent) {
+    // Drawing tool: track cursor + snap target, repaint to redraw the
+    // dashed preview line. (Cheap because paint just rewrites the overlay.)
+    if (this.drawing && this.vb) {
+      const pt = this.clientToSvg(e.clientX, e.clientY);
+      this.drawing.mousePos = [pt.x, pt.y];
+      this.drawing.snapTo = this.findSnap(pt);
+      this.paint();
+      return;
+    }
+
     if (!this.isPanning || !this.panStart || !this.vb) return;
     const dx = e.clientX - this.panStart.cx;
     const dy = e.clientY - this.panStart.cy;
@@ -270,6 +462,134 @@ export class ShapeCanvas {
 
   /** Public hook so the settings modal can refresh selection glow on change. */
   refreshGlow() { this.updateGlowFilter(); }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Close-lot draw tool
+  // ──────────────────────────────────────────────────────────────────
+
+  private startDrawing(lotId: string) {
+    this.drawing = { lotId, vertices: [], mousePos: null, snapTo: null };
+    this.host.classList.add("drawing-mode");
+    this.showHud();
+    this.paint();
+  }
+
+  private cancelDrawing() {
+    if (!this.drawing) return;
+    this.drawing = null;
+    this.host.classList.remove("drawing-mode");
+    this.hideHud();
+    this.paint();
+  }
+
+  private async finishDrawing() {
+    const d = this.drawing;
+    if (!d || d.vertices.length < 3 || !store.project || !store.pid) return;
+    const project = store.project;
+    const lotId = d.lotId;
+
+    const pointsStr = d.vertices.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" ");
+    const safeId = lotId.replace(/[^A-Za-z0-9._-]+/g, "_");
+    const newShape: Shape = {
+      id: `lot-${safeId}`,
+      type: "polygon",
+      geometry: { points: pointsStr },
+      enabled: true,
+      source_id: null,
+      source_layer: "manual-draw",
+      class: "lot",
+      lot_id: lotId,
+      label: null,
+      transform: null,
+      extra_attrs: {},
+    };
+    // Replace any existing shape with the same id (e.g. user is redrawing)
+    project.shapes = project.shapes.filter(s => s.id !== newShape.id);
+    project.shapes.push(newShape);
+
+    if (!project.lots.find(l => l.lot_id === lotId)) {
+      project.lots.push({
+        lot_id: lotId,
+        lot_number: /^\d+$/.test(lotId) ? lotId : "",
+        acres: "",
+        status: "available",
+        builder_ref: null,
+        label_offset: { dx: 0, dy: 0 },
+      });
+    }
+    project.pending_lots = (project.pending_lots || []).filter(p => p.lot_id !== lotId);
+
+    this.cancelDrawing();
+    store.markDirty();
+    store.notify();
+    try {
+      await api.putProject(store.pid, project);
+      store.markClean();
+    } catch (err) {
+      console.error("save failed", err);
+    }
+  }
+
+  private findSnap(pt: { x: number; y: number }): [number, number] | null {
+    if (!store.project) return null;
+    const tolSvg = SNAP_PX * this.pixelsToSvgScale();
+    const tol2 = tolSvg * tolSvg;
+    let best: [number, number] | null = null;
+    let bestD = tol2 + 1;
+    for (const s of store.project.shapes) {
+      const pts = parseShapePoints(s);
+      for (const [vx, vy] of pts) {
+        const d2 = (vx - pt.x) ** 2 + (vy - pt.y) ** 2;
+        if (d2 < bestD) {
+          bestD = d2;
+          best = [vx, vy];
+        }
+      }
+    }
+    return best;
+  }
+
+  private showHud() {
+    if (!this.hud) {
+      this.hud = document.createElement("div");
+      this.hud.className = "canvas-hud";
+      this.host.appendChild(this.hud);
+    }
+    this.updateHud();
+    this.hud.style.display = "";
+  }
+
+  private hideHud() {
+    if (this.hud) this.hud.style.display = "none";
+  }
+
+  private updateHud() {
+    if (!this.hud || !this.drawing) return;
+    const n = this.drawing.vertices.length;
+    const next = n === 0 ? "click to place first vertex" :
+                 n < 3 ? "click to place next vertex" :
+                 "click to add vertex, or click first vertex / press Enter to close";
+    this.hud.innerHTML =
+      `Drawing lot <b>${escapeHtml(this.drawing.lotId)}</b> ` +
+      `(${n} vertex${n === 1 ? "" : "es"}) — ${next}. ` +
+      `<kbd>Esc</kbd> cancel · <kbd>Backspace</kbd> undo`;
+  }
+
+  private onKeyDown(e: KeyboardEvent) {
+    if (!this.drawing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      this.cancelDrawing();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      this.finishDrawing();
+    } else if (e.key === "Backspace") {
+      e.preventDefault();
+      this.drawing.vertices.pop();
+      this.updateHud();
+      this.paint();
+    }
+  }
 
   /** SVG units per displayed pixel under preserveAspectRatio="xMidYMid meet". */
   private pixelsToSvgScale(): number {
@@ -357,3 +677,33 @@ function renderShape(shape: Shape, isSelected: boolean): SVGElement | null {
 const SVG_TAGS = new Set([
   "polygon", "polyline", "path", "rect", "circle", "ellipse", "line", "text",
 ]);
+
+
+function parseShapePoints(s: Shape): [number, number][] {
+  const out: [number, number][] = [];
+  const g = s.geometry || {};
+  const pts = (g as any).points;
+  if (typeof pts === "string") {
+    for (const tok of pts.split(/\s+/)) {
+      if (!tok || !tok.includes(",")) continue;
+      const [xs, ys] = tok.split(",");
+      const x = parseFloat(xs); const y = parseFloat(ys);
+      if (Number.isFinite(x) && Number.isFinite(y)) out.push([x, y]);
+    }
+  }
+  // Line / circle / rect endpoints are useful too for snapping near roads etc.
+  if (s.type === "line") {
+    const x1 = parseFloat((g as any).x1), y1 = parseFloat((g as any).y1);
+    const x2 = parseFloat((g as any).x2), y2 = parseFloat((g as any).y2);
+    if (Number.isFinite(x1) && Number.isFinite(y1)) out.push([x1, y1]);
+    if (Number.isFinite(x2) && Number.isFinite(y2)) out.push([x2, y2]);
+  }
+  return out;
+}
+
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c] as string));
+}
